@@ -173,7 +173,7 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'bell',
     'Reminders that keep quiet',
-    'An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. Alerts never name anyone or say an amount: the server cannot read them.',
+    'An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. On an iPhone, they come to the app on the Home Screen. Alerts never name anyone or say an amount: the server cannot read them.',
   ],
 ];
 const PROMISES: Array<[title: string, text: string]> = [
@@ -238,7 +238,7 @@ function landing(app: App): TemplateResult {
       <div class="grid">${PROMISES.map(([title, text]) => html`<div><h3>${title}</h3><p>${text}</p></div>`)}</div>
     </section>
     <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your money diary</a>` : nothing}<a class="pill ${app.setup.signups_open ? 'quiet' : ''}" href="/signin">I already have an account</a></div>
-    <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/tallybound">About Tallybound</a></p>
+    <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="/docs/" target="_blank" rel="noopener">How to use Tallybound</a> · <a class="link" href="https://github.com/akshaybhalotia/tallybound">About Tallybound</a></p>
   </div>`;
 }
 
