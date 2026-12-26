@@ -129,6 +129,9 @@ test("the landing page: what it does, why it's safe, and the way in", async ({
   await expect(
     page.getByRole('link', {name: 'Start your money diary'})
   ).toHaveAttribute('href', '/signup');
+  await expect(
+    page.getByRole('link', {name: 'How to use Tallybound'})
+  ).toHaveAttribute('href', '/docs/');
   await page.getByRole('link', {name: 'I already have an account'}).click();
   await expect(page).toHaveURL(/\/signin$/);
 });
