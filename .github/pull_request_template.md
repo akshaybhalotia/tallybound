@@ -9,3 +9,4 @@
 - [ ] All the tests pass, and there are tests for the new code ([TESTING.md](https://github.com/akshaybhalotia/tallybound/blob/main/TESTING.md)).
 - [ ] `bin/lint` and `bin/docs --strict` find no problems.
 - [ ] If users can see the change, [CHANGELOG.md](https://github.com/akshaybhalotia/tallybound/blob/main/CHANGELOG.md) has a line in the "Unreleased" section.
+- [ ] If users can see the change, the user guide (`user-docs/`) tells about it, and `DIR=docs-site bin/npm run build` works.

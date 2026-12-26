@@ -27,6 +27,8 @@ together with the instructions that the person who uses the agent gives.
    build it: `DIR=docs-site bin/npm run build`.
 3. Make sure that each new or changed text follows STYLE.md.
 4. If users can see the change, add a line in the "Unreleased" section of [CHANGELOG.md](./CHANGELOG.md).
+5. If users can see the change, also change the page of the user guide (`user-docs/`) for that feature, or add a
+   page. Then build the guide, as step 2 tells you. [docs/manual/docs-work.md](./docs/manual/docs-work.md) tells how.
 
 ## Public repository
 
