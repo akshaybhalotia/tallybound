@@ -57,7 +57,6 @@ The version must be higher than all earlier versions, because the workflow moves
 Do these items one time, before the first tag:
 1. Do the steps in [RELEASING.md, "Before the first release"](../../RELEASING.md#before-the-first-release).
 2. Do the open items in [protocol.md, "To verify during the build"](../../protocol.md#to-verify-during-the-build):
-   - The time of Argon2id on a real Android phone (also in [protocol.md, "Also agreed"](../../protocol.md#also-agreed)).
    - The size of a push payload in Chrome, Firefox and Safari.
    - The private file system in real Safari, on a Mac and on an iPhone.
 3. Read [`todo.md`](../../todo.md). Make sure that each item that v1 must have is not in it.
