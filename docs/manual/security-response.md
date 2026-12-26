@@ -137,7 +137,7 @@ The repository is public. When a person pushes a commit, clones, forks and cache
 **If it fails:**
 - **The correction changes the wire format or the rules:** the release must be compatible. If not, it must be a major version ([RELEASING.md, "Choose the version"](../../RELEASING.md#choose-the-version)).
 - **A different person published the details first:** release the correction immediately, and publish the advisory at the same time.
-- **The problem is in a dependency, not in tallybound:** see [An advisory for a dependency](#an-advisory-for-a-dependency). Tell the reporter to report it to that project.
+- **The problem is in a dependency, not in Tallybound:** see [An advisory for a dependency](#an-advisory-for-a-dependency). Tell the reporter to report it to that project.
 
 ## An advisory for a dependency
 
@@ -224,7 +224,7 @@ Tell each person these steps:
 
 **If it fails:**
 - **The hash of `sw.js` is not in the list:** the server does not send the published app. Stop it, and do steps 6 to 10 again.
-- **The cause was a vulnerability in tallybound:** do the steps in [A vulnerability report](#a-vulnerability-report).
+- **The cause was a vulnerability in Tallybound:** do the steps in [A vulnerability report](#a-vulnerability-report).
 
 ## A bad release
 

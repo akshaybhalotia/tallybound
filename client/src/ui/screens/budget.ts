@@ -452,7 +452,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
       )}</span></div></div>
     ${owed.map(r => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes into it until ${h.name} owes nothing.</p>`)}
     ${line}
-    ${x.starts.map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before tallybound.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
+    ${x.starts.map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before Tallybound.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
     ${
       earner
         ? html`<p class="foot-links">${transfer ? html`<button class="link" @click=${transfer}>Record transfer</button>` : nothing}

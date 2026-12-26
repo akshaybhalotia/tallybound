@@ -338,7 +338,7 @@ export function inviteSheet(app: App): void {
     navigator.share
       ? navigator
           .share({
-            title: `Join ${wsName(app.workspace)} on tallybound`,
+            title: `Join ${wsName(app.workspace)} on Tallybound`,
             url: v.link,
           })
           .catch(() => {})
