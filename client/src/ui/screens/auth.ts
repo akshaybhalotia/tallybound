@@ -8,6 +8,7 @@ import {
   deviceName,
   deviceWord,
   error,
+  logo,
   screenState,
   showToggle,
 } from '../util.ts';
@@ -105,12 +106,14 @@ const kept = (): boolean => {
  * Show the top bar of a signed-out screen.
  *
  * @param right - The item on the right side. The default is the host.
+ * @param busy - If `true`, the logo shows that the app waits.
  * @returns The top bar.
  */
 export function top(
-  right: TemplateResult | string = location.host
+  right: TemplateResult | string = location.host,
+  busy = false
 ): TemplateResult {
-  return html`<div class="solo-top"><a class="mark" href="/"><ib-logo name="mark"></ib-logo>Tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
+  return html`<div class="solo-top"><a class="mark" href="/">${logo(busy ? 'loading' : 'still')}Tallybound</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
 }
 
 /**
@@ -211,7 +214,7 @@ function landing(app: App): TemplateResult {
     ? html`<a class="pill" href="/signup">Create an account</a>`
     : nothing;
   return html`<div class="solo wide">
-    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
+    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`, app.busy)}
     <div class="hero">
       <div>
         <h1>A money diary for your household</h1>
@@ -325,7 +328,7 @@ function signUp(app: App): TemplateResult {
     });
   };
   return html`<div class="solo">
-    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
+    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`, app.busy)}
     <h1 class="title">Create your account</h1>
     <p class="lede">On ${location.host}</p>
     <form @submit=${next} novalidate>
@@ -412,7 +415,8 @@ function yourCode(app: App): TemplateResult {
       html`<button class="link top-link" @click=${() => {
         v.step = 1;
         app.requestUpdate();
-      }}>Back</button>`
+      }}>Back</button>`,
+      app.busy
     )}
     <p class="steps">2 of 3</p>
     <h1 class="title">Your recovery code</h1>
@@ -470,7 +474,8 @@ function checkCode(app: App): TemplateResult {
       html`<button class="link top-link" @click=${() => {
         v.step = 2;
         app.requestUpdate();
-      }}>Back</button>`
+      }}>Back</button>`,
+      app.busy
     )}
     <p class="steps">3 of 3</p>
     <h1 class="title">Check your code</h1>
@@ -537,7 +542,7 @@ function signIn(app: App): TemplateResult {
       <div class="actions"><button class="pill" @click=${() => app.closeSheet()}>OK</button></div>`
     );
   return html`<div class="solo">
-    ${top()}
+    ${top(undefined, app.busy)}
     <h1 class="title">Sign in</h1>
     ${because ? html`<p class="lede">${because}</p>` : nothing}
     <form @submit=${submit} novalidate>
@@ -604,7 +609,7 @@ function resetSignIn(app: App): TemplateResult {
     });
   };
   return html`<div class="solo">
-    ${top()}
+    ${top(undefined, app.busy)}
     <h1 class="title">Choose a new password</h1>
     <p class="lede">Whoever runs ${location.host} made this link for you. It works once.</p>
     <form @submit=${submit} novalidate>

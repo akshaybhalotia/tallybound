@@ -10,6 +10,7 @@ import {
   call,
   deviceWord,
   error,
+  logo,
   saved,
   screenState,
   sentence,
@@ -168,7 +169,7 @@ export function lockedScreen(app: App): TemplateResult {
     }
   };
   return html`<div class="solo centre">
-    <div class="solo-top"><span class="mark"><ib-logo name="mark"></ib-logo>Tallybound</span><ib-icon name="lock"></ib-icon></div>
+    <div class="solo-top"><span class="mark">${logo(v.checking ? 'loading' : 'sealing')}Tallybound</span><ib-icon name="lock"></ib-icon></div>
     <h1 class="title">Locked</h1>
     <p class="lede">Enter your PIN.</p>
     ${pad(v.pin, press, lock.credential ? () => passkeyUnlock(app, lock) : undefined)}
@@ -253,7 +254,7 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
     });
   };
   return html`<div class="solo">
-    <div class="solo-top"><span class="mark"><ib-logo name="mark"></ib-logo>Tallybound</span><ib-icon name="lock"></ib-icon></div>
+    <div class="solo-top"><span class="mark">${logo(app.busy ? 'loading' : 'still')}Tallybound</span><ib-icon name="lock"></ib-icon></div>
     <h1 class="title">Enter your password</h1>
     <p class="lede">That was 5 wrong PINs. Your account password unlocks the app instead.</p>
     <form @submit=${submit} novalidate>

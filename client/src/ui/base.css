@@ -48,6 +48,50 @@ ib-logo .lg-cover { fill: var(--acc); }
 ib-logo .lg-strap { fill: var(--acc-pair); }
 ib-logo .lg-seal { fill: var(--seal); }
 
+/* ---------- the logo as a loader (design.md, "The loader") ---------- */
+ib-logo svg * { transform-box: fill-box; }
+ib-logo .lg-rise { fill: var(--acc); clip-path: inset(100% 0 0 0); transition: clip-path .4s ease-out; }
+ib-logo .lg-splash { stroke: var(--seal); }
+ib-logo .lg-core, ib-logo .lg-beads, ib-logo .lg-splash { transform-origin: center; }
+/* A wait: the marks of the tally draw one by one. The loop starts after 0.3 s, thus a fast step does not move the logo. */
+ib-logo.loading .lg-mark { stroke-dasharray: 1; animation: lg-tally 2.4s .3s infinite; }
+ib-logo.loading .lg-m2 { animation-delay: .6s; }
+ib-logo.loading .lg-m3 { animation-delay: .9s; }
+ib-logo.loading .lg-m4 { animation-delay: 1.2s; }
+ib-logo.loading .lg-m5 { animation-delay: 1.55s; }
+@keyframes lg-tally { 0% { stroke-dashoffset: 1; opacity: 1; } 10% { stroke-dashoffset: 0; } 45% { opacity: 1; } 55%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* The start of the app: the lines draw, then the colors fill, then the seal shows. */
+ib-logo.drawing .lg-line { stroke-dasharray: 1; animation: lg-draw 1.2s ease-in-out both; }
+ib-logo.drawing .lg-disc, ib-logo.drawing .lg-strap { animation: lg-draw 1.2s ease-in-out both, lg-color 1.8s both; }
+ib-logo.drawing .lg-cover, ib-logo.drawing .lg-rise { animation: lg-color 1.8s both; }
+ib-logo.drawing .lg-beads, ib-logo.drawing .lg-core, ib-logo.drawing .lg-buckle { animation: lg-seal 2.2s both; }
+@keyframes lg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes lg-color { 0%, 60% { fill-opacity: 0; } 100% { fill-opacity: 1; } }
+@keyframes lg-seal { 0%, 70% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: none; } }
+/* Progress with a known size: the accent rises in the cover, in steps of 10%. */
+ib-logo.filling .lg-cover { fill: var(--acc-soft); }
+ib-logo.fill-1 .lg-rise { clip-path: inset(90% 0 0 0); }
+ib-logo.fill-2 .lg-rise { clip-path: inset(80% 0 0 0); }
+ib-logo.fill-3 .lg-rise { clip-path: inset(70% 0 0 0); }
+ib-logo.fill-4 .lg-rise { clip-path: inset(60% 0 0 0); }
+ib-logo.fill-5 .lg-rise { clip-path: inset(50% 0 0 0); }
+ib-logo.fill-6 .lg-rise { clip-path: inset(40% 0 0 0); }
+ib-logo.fill-7 .lg-rise { clip-path: inset(30% 0 0 0); }
+ib-logo.fill-8 .lg-rise { clip-path: inset(20% 0 0 0); }
+ib-logo.fill-9 .lg-rise { clip-path: inset(10% 0 0 0); }
+ib-logo.fill-10 .lg-rise { clip-path: inset(0% 0 0 0); }
+/* The app locks: the seal comes down, the book squashes a little, and a ring of wax spreads. One time. */
+ib-logo.sealing svg { transform-origin: 50% 100%; animation: lg-squash .8s; }
+ib-logo.sealing .lg-core { animation: lg-drop .8s both; }
+ib-logo.sealing .lg-beads { animation: lg-beads .8s both; }
+ib-logo.sealing .lg-splash { animation: lg-splash .8s both; }
+@keyframes lg-drop { 0% { transform: scale(3) rotate(-28deg); opacity: 0; } 45% { transform: scale(.86) rotate(5deg); opacity: 1; } 70% { transform: scale(1.05) rotate(-2deg); } 100% { transform: none; opacity: 1; } }
+@keyframes lg-beads { 0%, 42% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes lg-splash { 0%, 42% { transform: none; opacity: 0; } 48% { opacity: .7; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes lg-squash { 0%, 42% { transform: none; } 48% { transform: scale(1.02, .95); } 62%, 100% { transform: none; } }
+/* Less motion: the logo stays still. The words of the screen tell what happens. */
+@media (prefers-reduced-motion: reduce) { ib-logo svg, ib-logo svg * { animation-name: none !important; } }
+
 /* ---------- buttons ---------- */
 .pill { display: inline-flex; gap: 10px; align-items: center; justify-content: center; border: 0; border-radius: var(--r-pill);
   padding: 11px 20px; font-weight: 600; background: var(--acc); color: var(--on-acc); cursor: pointer; text-decoration: none; }
@@ -144,6 +188,7 @@ dialog .code { box-shadow: 0 0 0 1px var(--line); }
 .notice.info > i { background: var(--acc); }
 .notice.quiet > i { background: var(--ink-2); }
 .notice p { margin: 0; flex: 1; font-size: 15px; }
+.notice > ib-logo svg { width: 28px; height: 28px; }
 .wait { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; color: var(--ink-2); margin: 16px 0 0; }
 .wait > i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
 .ok-line { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 600; color: var(--good); }
@@ -359,6 +404,8 @@ label.check.tickrow { display: grid; grid-template-columns: 22px 1fr auto; gap: 
 /* ---------- overlays: native <dialog>, a sheet from the bottom on phones and a centred dialog on laptops ---------- */
 dialog { width: min(470px, 100% - 32px); max-height: 90dvh; padding: 24px 28px 22px; border: 1px solid var(--line); border-radius: var(--r-panel);
   background: var(--sheet); color: var(--ink); box-shadow: var(--lift-float); }
+dialog .sheet-busy { position: absolute; top: 14px; right: 16px; line-height: 0; }
+dialog .sheet-busy ib-logo svg { width: 26px; height: 26px; }
 dialog::backdrop { background: var(--shade, rgba(28, 22, 12, .4)); }
 dialog .actions { justify-content: flex-end; }
 @media (max-width: 600px) {

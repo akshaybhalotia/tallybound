@@ -3,7 +3,7 @@
 // workspace switcher, the notices, and the screen for the path.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App, Workspace} from '../app.ts';
-import {call, deviceWord, error} from '../util.ts';
+import {call, deviceWord, error, logo} from '../util.ts';
 import {differedLine, downloadLine, initial, wsName} from '../words.ts';
 import {settings} from './settings.ts';
 import {backupsPage, exportPage} from './backups.ts';
@@ -217,6 +217,7 @@ export function shell(app: App): TemplateResult {
   // The question of a target holds an earner in this workspace. Only the
   // switcher, Lock and Sign out stay (build.md, Targets' choices).
   const asked = app.workspace?.status === 'ok' ? question(app) : null;
+  const busy = app.busy || app.waiting > 0;
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
@@ -229,14 +230,14 @@ export function shell(app: App): TemplateResult {
       <a class="nav" href="/notifications" aria-current=${isCurrent('/notifications') ?? nothing}>Notifications${app.unread ? html` <span class="count" aria-label="${app.unread} unread">${app.unread}</span>` : nothing}</a>
       <a class="nav" href="/settings" aria-current=${isCurrent('/settings') ?? nothing}>Settings</a>`
       }
-      <span class="status-line"><ib-icon name="lock"></ib-icon>End-to-end encrypted. ${status}</span>
+      <span class="status-line">${busy ? logo('loading') : html`<ib-icon name="lock"></ib-icon>`}End-to-end encrypted. ${status}</span>
     </aside>
     <div>
       <header class="topbar">${switcher(app, false)}<span class="end">
         ${asked ? nothing : html`<button class="badge" aria-label="Search" @click=${() => openPalette(app)}><ib-icon name="search"></ib-icon></button>`}
         <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : 'Notifications'}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
-        ${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
-      <main class="content" aria-busy=${app.busy || app.waiting > 0 ? 'true' : 'false'}><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
+        ${busy ? html`<span class="badge">${logo('loading')}</span>` : nothing}${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
+      <main class="content" aria-busy=${busy ? 'true' : 'false'}><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
       ${asked ? nothing : html`<nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>`}
     </div>
   </div>`;
@@ -445,7 +446,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.download)
     out.push(
-      html`<div class="notice info"><i></i><p>${downloadLine(wsName(w), w.download)}</p></div>`
+      html`<div class="notice info">${logo('loading', w.download.size ? w.download.got / w.download.size : 0)}<p>${downloadLine(wsName(w), w.download)}</p></div>`
     );
   if (w?.syncFailure && app.online)
     out.push(

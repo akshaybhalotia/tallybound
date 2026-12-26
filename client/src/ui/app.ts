@@ -8,7 +8,7 @@
 import {LitElement, html, nothing, type TemplateResult} from 'lit';
 import {tallybound, EngineError, type Result} from '../tallybound.ts';
 import type {EngineEvent} from '../engine.ts';
-import {call, saved, sentence} from './util.ts';
+import {call, logo, saved, sentence} from './util.ts';
 import {signedOut, keepLink, takeLink} from './screens/auth.ts';
 import {locked} from './screens/unlock.ts';
 import {onKey, shell} from './screens/shell.ts';
@@ -499,7 +499,7 @@ export class App extends LitElement {
         (this.status === 'signed_out' || this.status === 'session_expired'))
     )
       // Show this while the engine starts.
-      return html`<div class="solo"><div class="solo-top"><span class="mark"><ib-logo name="mark"></ib-logo>Tallybound</span></div></div>`;
+      return html`<div class="solo boot" role="status">${logo('drawing')}<p class="mark">Tallybound</p><p class="dim">Starting</p></div>`;
     const screen =
       this.status === 'signed_out' || this.status === 'session_expired'
         ? signedOut(this)
@@ -508,7 +508,7 @@ export class App extends LitElement {
           : this.locked
             ? lockedScreen(this)
             : shell(this);
-    return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !readers.elementOf(e.target, HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
+    return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !readers.elementOf(e.target, HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}${this.busy && this.sheet && !this.locked ? html`<span class="sheet-busy">${logo('loading')}</span>` : nothing}</dialog>`;
   }
 
   /** Open or close the dialog, so that it agrees with the sheet. */

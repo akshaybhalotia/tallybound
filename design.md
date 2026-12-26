@@ -14,6 +14,7 @@ This file tells how Tallybound looks, feels and reads, and how to build screens 
 | Gallery | `client/gallery.html`. Run `bin/gallery` and open http://localhost:8001/gallery/ | All the components in all their states, in the two themes and all twelve accents, with the HTML for each |
 | Mock-ups | `design/mockups/index.html`. Open the file in a browser | All the screens that have agreement up to this time. This includes screens that are not built at this time. Also the screens that wait for a yes (with a mark that tells this). After a screen is built, the app and the gallery are the reference |
 | Logo work | `design/logo/index.html`. Open the file in a browser | The seven ideas for the logo, with what works and what does not work in each. Also the icons in a browser tab, the mark in the twelve accents in the two themes, and the options for the contrast of the seal. Each idea is also an SVG file in the same folder |
+| Loader | `design/loader/index.html`. Open the file in a browser | The four states of the loader, each with the place in the app where it shows. The gallery shows them with the real styles |
 
 **Changing the design:**
 - **A color, radius or font:** change `tokens.css`. If the cause changes, also change the rule here. `client/test/tokens.test.ts` makes sure that each accent and group color stays complete.
@@ -296,6 +297,21 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 - **Small sizes:** at 32 px and less, the seal of the full mark is only a dot. Thus the icon of the tab is a simple shape of the mark. It has the ledger, the strap and a plain seal on the disc, with thicker lines.
 - **The icon for the Home Screen** has the mark in the center 72%. Thus a circular mask does not cut the mark (`"purpose": "maskable"` in the manifest).
 - **The design work:** `design/logo/index.html` shows the seven ideas and why the sealed ledger won. It is a record. The files that the app uses are in `client/assets/`.
+
+## The loader
+
+The logo is the loader. The owner chose four states on 2026-12-26, for low upkeep. `design/loader/index.html` shows them, and the gallery shows them with the real styles.
+
+- **One file, one class:** each state is a class on `<ib-logo>` and uses the parts of `logo.svg`. The styles are in `base.css`. In the code, `logo(state, done)` in `client/src/ui/util.ts` makes the logo, and `logoClass` in `client/src/ui/loader.ts` gives the class.
+- **A wait (`loading`):** the five marks of the tally draw one by one, then fade, and start again. The loop starts after 0.3 s, thus a fast step does not move the logo. It shows:
+  - In the wordmark of sign-in, sign-up and unlock, while a step waits.
+  - In the wordmark of the lock screen, while the app checks the PIN or the password.
+  - In a badge in the top bar and before the status line of the side bar, while the app is busy or saves settings.
+  - In the top corner of a sheet, while its action runs.
+- **The start of the app (`drawing loading`):** the lines of the logo draw, the colors fill, and the seal shows. Then the tally loops until the app is ready. The logo is in the center of the screen, with the name and "Starting".
+- **Progress with a known size (`filling fill-0` to `fill-10`):** the accent rises in the cover, in steps of 10%. It is in place of the dot of the notice when a saved copy downloads and when the rows of an import wait to save.
+- **The lock (`sealing`):** the seal comes down with a small turn, the book squashes a little, and a ring of wax spreads. It plays one time, when the lock screen opens.
+- **Less motion:** the logo stays still in all states. The fill shows its level with no movement. The words of the screen and the notices tell what happens. The logo is hidden from screen readers.
 
 ## Writing
 

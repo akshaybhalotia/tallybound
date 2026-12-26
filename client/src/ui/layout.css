@@ -13,6 +13,10 @@ ib-app { display: block; min-height: 100dvh; }
 .solo-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; }
 .solo-top .dim { font-size: 14px; }
 .solo > .title { margin-top: 28px; }
+/* The start of the app: the logo draws in the center (design.md, "The loader"). */
+.boot { min-height: 80dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.boot ib-logo svg { width: 96px; height: 96px; }
+.boot .mark, .boot .dim { margin: 0; }
 .steps { font-size: 14px; color: var(--ink-2); }
 .error { color: var(--over); font-size: 14px; font-weight: 600; margin: 12px 4px 0; }
 form > .group, form > .bare > .group, .solo > .group, .content .group { margin-top: 18px; }
@@ -66,6 +70,7 @@ form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
 .wsbtn ib-icon svg { width: 16px; height: 16px; }
 .status-line { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
 .status-line ib-icon svg { width: 14px; height: 14px; }
+.status-line ib-logo svg { width: 18px; height: 18px; }
 
 /* phone: a top bar, the content beside a margin line, tabs at the bottom */
 .topbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -74,6 +79,7 @@ form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
 .topbar .wsbtn .avatar { width: 28px; height: 28px; border-radius: 50%; font-size: 15px; }
 .topbar .badge { width: 34px; height: 34px; border-radius: 50%; background: var(--sheet); display: grid; place-items: center; color: var(--ink-2); }
 .topbar .badge ib-icon svg { width: 16px; height: 16px; }
+.topbar .badge ib-logo svg { width: 26px; height: 26px; }
 .topbar .end { display: flex; gap: 8px; align-items: center; }
 .topbar .bell { position: relative; color: var(--ink); }
 .topbar .bell ib-icon svg { width: 18px; height: 18px; }
