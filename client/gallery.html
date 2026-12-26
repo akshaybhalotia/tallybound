@@ -525,6 +525,16 @@
         <div class="g-ex g-row"><span class="mark"><ib-logo name="mark"></ib-logo>Tallybound</span></div>
       </section>
 
+      <section id="loader"><h2>Loader</h2>
+        <p>The logo is the loader. A class on <code>&lt;ib-logo&gt;</code> sets how it moves (<code>logo()</code> in <code>client/src/ui/util.ts</code>). With less motion, the logo stays still.</p>
+        <div class="g-ex g-row">
+          <figure class="g-loader" data-state="loading"><ib-logo name="mark" class="loading"></ib-logo><figcaption><code>loading</code>: a wait</figcaption></figure>
+          <figure class="g-loader" data-state="drawing"><ib-logo name="mark" class="drawing loading"></ib-logo><figcaption><code>drawing loading</code>: the start of the app</figcaption></figure>
+          <figure class="g-loader" data-state="filling"><ib-logo name="mark" class="filling fill-4"></ib-logo><figcaption><code>filling fill-4</code>: 40% of a download</figcaption></figure>
+          <figure class="g-loader" data-state="sealing"><ib-logo name="mark" class="sealing"></ib-logo><figcaption><code>sealing</code>: the app locks</figcaption></figure>
+        </div>
+      </section>
+
     </main>
   </body>
 </html>

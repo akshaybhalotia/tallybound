@@ -24,6 +24,7 @@ This page tells which folder and which module holds each part of Tallybound. Eac
 | `bin/` | The scripts that build, test and check the code in containers ([TESTING.md, "The commands"](../../TESTING.md#the-commands)) |
 | `design/mockups/` | The mock-ups of the screens, as one HTML page |
 | `design/logo/` | The design work for the logo, as one HTML page and an SVG file for each idea |
+| `design/loader/` | The four states of the loader, as one HTML page |
 | `.github/` | The workflows, the scripts of the workflows, Dependabot and the pull request template |
 | `Dockerfile` | The stages of the image: `uv`, `build`, `dev`, `client`, `docs`, `docs-out`, `litestream`, `buildinfo` and `runtime` |
 | `compose.yaml` | The stack of a server owner: `web`, `worker` and `redis` (Valkey) |
@@ -151,7 +152,8 @@ These modules have no side effects. The engine reads the data and gives plain va
 | Module | What it holds |
 | --- | --- |
 | `src/ui/app.ts` | `<ib-app>`: the data that all the screens use, the choice of the screen for the status and the path, and the actions |
-| `src/ui/util.ts` | The call to the engine, the settings for each device, and the functions that make words |
+| `src/ui/util.ts` | The call to the engine, the settings for each device, the functions that make words, and the logo as a loader (`logo()`) |
+| `src/ui/loader.ts` | The classes of the logo for each state of the loader. It has no imports, thus the unit tests can load it |
 | `src/ui/words.ts` | The words for codes and dates, and the checks that the screens do |
 | `src/ui/elements.ts` | `<ib-icon>` and `<ib-illustration>` |
 | `src/ui/tokens.css`, `base.css`, `layout.css`, `app.css`, `fonts.css` | The design system ([design.md, "Where the design system lives"](../../design.md#where-the-design-system-lives)) |

@@ -79,3 +79,41 @@ test('the gallery renders under the CSP, with its fonts and textures', async ({
   await expect(page.locator('#g-dialog')).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test('the logo moves in each state of the loader, and stays still with less motion', async ({
+  page,
+}) => {
+  /**
+   * Count the running animations in the logo of each state of the loader.
+   *
+   * @returns The count for each state, by name.
+   */
+  const counts = () =>
+    page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll<HTMLElement>('.g-loader')].map(f => [
+          f.dataset.state,
+          f
+            .querySelector('ib-logo')!
+            .getAnimations({subtree: true})
+            .filter(a => a.playState === 'running').length,
+        ])
+      )
+    );
+  await page.goto('/gallery/#loader');
+  const moving = await counts();
+  for (const state of ['loading', 'drawing', 'sealing'])
+    expect(moving[state], state).toBeGreaterThan(0);
+  // The fill moves only when its level changes. At rest, it shows 40%.
+  const fill = await page.evaluate(() => {
+    const rise = document.querySelector(
+      '.g-loader[data-state=filling] .lg-rise'
+    )!;
+    return getComputedStyle(rise).clipPath;
+  });
+  expect(fill).toBe('inset(60% 0px 0px)');
+
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.reload();
+  expect(Object.values(await counts())).toEqual([0, 0, 0, 0]);
+});

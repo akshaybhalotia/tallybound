@@ -75,7 +75,7 @@ function byApproval(app: App): TemplateResult {
       });
   }
   return html`<div class="solo">
-    ${top(signedInAs(app))}
+    ${top(signedInAs(app), app.busy)}
     <h1 class="title">Unlock this ${deviceWord()}</h1>
     <p class="lede">You are signed in. To open your data here, approve this ${deviceWord()} from an unlocked device.</p>
     ${app.keysReplaced ? html`<p class="lede">Your keys were replaced from another device.</p>` : nothing}
@@ -144,7 +144,7 @@ function recovery(app: App): TemplateResult {
     });
   };
   return html`<div class="solo">
-    ${top(html`<a class="link top-link" href="/">Back</a>`)}
+    ${top(html`<a class="link top-link" href="/">Back</a>`, app.busy)}
     <h1 class="title">Unlock with your recovery code</h1>
     <p class="lede">The 32-character code that you saved when you created your account.</p>
     <form @submit=${submit} novalidate>

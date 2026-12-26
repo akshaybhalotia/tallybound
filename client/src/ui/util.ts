@@ -3,6 +3,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import {tallybound} from '../tallybound.ts';
 import {day, sentence} from './words.ts';
+import {logoClass, type LogoState} from './loader.ts';
 
 export {day, sentence} from './words.ts';
 export const call = tallybound.call;
@@ -285,3 +286,18 @@ export const offline = (
  */
 export const error = (message: string): TemplateResult | typeof nothing =>
   message ? html`<p class="error" role="alert">${message}</p>` : nothing;
+
+/**
+ * Show the logo, still or as a loader.
+ *
+ * @param state - How the logo moves: still, a wait, the start of the app, or
+ *   the lock.
+ * @param done - For a wait with a known size: the part that is done, from 0
+ *   to 1.
+ * @returns The logo.
+ */
+export const logo = (
+  state: LogoState = 'still',
+  done?: number
+): TemplateResult =>
+  html`<ib-logo name="mark" class=${logoClass(state, done)}></ib-logo>`;

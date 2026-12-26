@@ -9,7 +9,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
-import {call, error, offline} from '../util.ts';
+import {call, error, logo, offline} from '../util.ts';
 import {isoDay, localDay} from '../words.ts';
 import {currencyName, formatAmount} from '../../money.ts';
 import {
@@ -901,7 +901,7 @@ export function importNotice(
         : [s + i.saved, r + i.queued + i.saved],
     [0, 0]
   );
-  return html`<div class="notice info"><i></i><p>Saved ${saved.toLocaleString('en-IN')} of ${rows.toLocaleString('en-IN')} rows.</p>
+  return html`<div class="notice info">${logo('loading', rows ? saved / rows : 0)}<p>Saved ${saved.toLocaleString('en-IN')} of ${rows.toLocaleString('en-IN')} rows.</p>
     <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call('drain', app.current))}>Resume</button></div>`;
 }
 

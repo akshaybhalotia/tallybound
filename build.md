@@ -2427,3 +2427,16 @@ On 2026-12-26, the owner chose the logo: the "sealed ledger", with the wax red s
   - The logo has no image for link previews, because the app is private to each household.
 - **Not changed:** the image of the GitHub repository for social media. It is a setting of the repository, not a file.
 
+## The loader (as built)
+
+On 2026-12-26, the owner asked for a loader with the ledger and the seal. The owner liked many ideas, but asked for low upkeep. From the ideas, the owner chose a set of four, and asked for them in all the places where they fit, and in the design folder. design.md, "The loader", gives the rules, and `design/loader/index.html` shows the states.
+
+- **Where it shows:** the start of the app, the wordmark of sign-in, sign-up, unlock and the lock screen, the top bar and the side bar while the app is busy, the corner of a sheet while its action runs, and the notices of a download and of an import.
+- **Choices made:**
+  - The loader is the logo. There is no other component, and no other image file. `logo.svg` has its parts in groups, with a class for each part, thus the CSS can move them. It looks the same when it is still.
+  - One busy sign for all the actions: the badge in the top bar and the side bar, and the corner of a sheet. The buttons do not get their own loader, because there are more than 100 of them.
+  - The fill has steps of 10%, set by a class. Thus it needs no inline style, and the CSP does not change.
+  - The fill has no wave on top, for less upkeep.
+  - The stamp plays only on the lock screen. Other ends of actions do not stamp at this time.
+- **Tests:** a unit test for the classes and the steps of the fill (`client/test/loader.test.ts`). A browser test that the logo moves in each state in the gallery, and that it stays still with less motion.
+

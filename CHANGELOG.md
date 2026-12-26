@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **The logo is the loader:** while the app starts, the logo draws itself in the center of the screen. While a step waits, the tally on the seal counts. When a saved copy downloads or an import saves, the cover fills with the accent. When the app locks, the seal stamps. With less motion, the logo stays still.
   - **The name has a capital T in more places:** the landing page, the command palette, the debts, the invite, the settings, the notices and the user guide. Before, some of these said "tallybound".
   - **The first page of the user guide has the title "Welcome".** Before, the browser tab showed the name of the guide two times.
   - **The app has a logo:** a ledger with a strap and a wax seal. It shows before the name on the screens for sign-in, sign-up, unlock and loading, in the colors of your accent. It is also the icon of the browser tab, the Home Screen and the notifications, and the logo of the user guide and the README.
