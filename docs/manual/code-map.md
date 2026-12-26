@@ -23,6 +23,7 @@ This page tells which folder and which module holds each part of Tallybound. Eac
 | `spec/vectors/` | The shared test vectors. They are the contract between the server and the app ([protocol.md, "Formats only devices read"](../../protocol.md#formats-only-devices-read)) |
 | `bin/` | The scripts that build, test and check the code in containers ([TESTING.md, "The commands"](../../TESTING.md#the-commands)) |
 | `design/mockups/` | The mock-ups of the screens, as one HTML page |
+| `design/logo/` | The design work for the logo, as one HTML page and an SVG file for each idea |
 | `.github/` | The workflows, the scripts of the workflows, Dependabot and the pull request template |
 | `Dockerfile` | The stages of the image: `uv`, `build`, `dev`, `client`, `docs`, `docs-out`, `litestream`, `buildinfo` and `runtime` |
 | `compose.yaml` | The stack of a server owner: `web`, `worker` and `redis` (Valkey) |

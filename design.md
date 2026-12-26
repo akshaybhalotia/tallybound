@@ -13,6 +13,7 @@ This file tells how Tallybound looks, feels and reads, and how to build screens 
 | Assets | `client/assets/`, and npm `lucide-static` | Fonts and icons (each with its licenses), illustrations, and the paper and ink textures. All the icons are from Lucide, but not the marigold |
 | Gallery | `client/gallery.html`. Run `bin/gallery` and open http://localhost:8001/gallery/ | All the components in all their states, in the two themes and all twelve accents, with the HTML for each |
 | Mock-ups | `design/mockups/index.html`. Open the file in a browser | All the screens that have agreement up to this time. This includes screens that are not built at this time. Also the screens that wait for a yes (with a mark that tells this). After a screen is built, the app and the gallery are the reference |
+| Logo work | `design/logo/index.html`. Open the file in a browser | The seven ideas for the logo, with what works and what does not work in each. Also the icons in a browser tab, the mark in the twelve accents in the two themes, and the options for the contrast of the seal. Each idea is also an SVG file in the same folder |
 
 **Changing the design:**
 - **A color, radius or font:** change `tokens.css`. If the cause changes, also change the rule here. `client/test/tokens.test.ts` makes sure that each accent and group color stays complete.
@@ -294,6 +295,7 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
   - The icon of the notifications, the README and the user guide.
 - **Small sizes:** at 32 px and less, the seal of the full mark is only a dot. Thus the icon of the tab is a simple shape of the mark. It has the ledger, the strap and a plain seal on the disc, with thicker lines.
 - **The icon for the Home Screen** has the mark in the center 72%. Thus a circular mask does not cut the mark (`"purpose": "maskable"` in the manifest).
+- **The design work:** `design/logo/index.html` shows the seven ideas and why the sealed ledger won. It is a record. The files that the app uses are in `client/assets/`.
 
 ## Writing
 
