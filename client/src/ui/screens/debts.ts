@@ -190,7 +190,7 @@ function debtRow(app: App, d: Debts, x: Row): TemplateResult {
   const meta =
     x.type === 'debt'
       ? `Paid by ${lower(personName(d, x.paid_by))} for ${lower(personName(d, x.paid_for))}, ${isoDay(x.date)}${x.settled ? '' : x.left < x.amount ? `. ${money(x.left, x.currency)} left to pay` : ''}`
-      : `${x.transfer ? 'By transfer' : 'Outside tallybound'}, ${isoDay(x.date)}`;
+      : `${x.transfer ? 'By transfer' : 'Outside Tallybound'}, ${isoDay(x.date)}`;
   return html`<button class="item log-row" @click=${() => void (x.type === 'debt' ? debtSheet(app, x) : settledSheet(app, d, x))}>
     <span class="face ${x.paid_by === d.me ? 'me' : ''}">${personName(d, x.paid_by).charAt(0)}</span>
     <span><span class="what">${what}${x.type === 'debt' && x.settled ? html`<span class="stamp settled">Settled</span>` : nothing}</span><span class="meta">${meta}</span></span>
@@ -631,7 +631,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
         transfer
           ? html`<div class="seg" role="radiogroup" aria-label="How">${[
               ['transfer', 'A transfer'],
-              ['outside', 'Outside tallybound'],
+              ['outside', 'Outside Tallybound'],
             ].map(
               ([k, l]) => html`<label><input type="radio" name="settle-how"
         .checked=${v.how === k} @change=${() => {
@@ -690,7 +690,7 @@ function settledSheet(app: App, d: Debts, s: SettleRec): void {
    */
   const render =
     (): TemplateResult => html`<h2 class="title small">${personName(d, s.paid_by)} settled ${money(s.amount, s.currency)} with ${lower(personName(d, s.paid_to))}</h2>
-    <p>${s.transfer ? 'By transfer' : 'Outside tallybound'}, on ${isoDay(s.date)}${note ? `. ${note}` : ''}.${historyLink(app, 'settle', s.id)}</p>
+    <p>${s.transfer ? 'By transfer' : 'Outside Tallybound'}, on ${isoDay(s.date)}${note ? `. ${note}` : ''}.${historyLink(app, 'settle', s.id)}</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>
     ${
@@ -778,6 +778,6 @@ export function debtWords(
   }
   return {
     title: `${cap(who(id('paid_by')))} settled with ${who(id('paid_to'))}`,
-    meta: `${f.transfer ? 'By transfer' : 'Outside tallybound'}. Settling, ${verb} by ${by}`,
+    meta: `${f.transfer ? 'By transfer' : 'Outside Tallybound'}. Settling, ${verb} by ${by}`,
   };
 }

@@ -117,7 +117,7 @@ export function workspaceStatus(app: App): TemplateResult {
       ${remove}`;
   }
   if (w.status === 'update_app') {
-    return html`<h1 class="title">${name} must have a newer tallybound</h1>
+    return html`<h1 class="title">${name} must have a newer Tallybound</h1>
       <p class="lede">A change in it follows rules that this version of the app does not know. No data is lost. It syncs again after the app updates.</p>
       <button class="pill wide" @click=${() => location.reload()}>Reload to update</button>`;
   }

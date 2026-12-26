@@ -71,7 +71,7 @@ This page tells how to write doc comments and how to examine the text of the doc
 
 ## The user guide
 
-The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of Tallybound sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use tallybound".
+The user guide is for the persons who use the app. Its pages are in `user-docs/`, one MDX page for each feature. Starlight builds them into static pages with a search index (`docs-site/`). The server of each copy of Tallybound sends the guide of its own version at `/docs/`. In the app, the About part of Settings has the row "User guide", with the link "How to use Tallybound".
 
 ### Change a page of the user guide
 

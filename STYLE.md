@@ -172,7 +172,7 @@ These are the rules of STE Issue 9 that we use. Each rule has its number in the 
   - Put text that has many parts in a vertical list.
   - Use connecting words between sentences.
   - Use articles ("the", "a", "an") or "this" and "these".
-- **Contractions (rule 4.2):** do not use contractions. **This rule has an exception in tallybound:** friendly copy can have contractions (see below). Instructions and error messages do not have contractions.
+- **Contractions (rule 4.2):** do not use contractions. **This rule has an exception in Tallybound:** friendly copy can have contractions (see below). Instructions and error messages do not have contractions.
 - **Instructions (rules 5.1 to 5.5):**
   - An instruction has a maximum of 20 words.
   - Write one instruction in each sentence, and use the imperative.

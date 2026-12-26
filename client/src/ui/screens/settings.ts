@@ -371,7 +371,7 @@ function about(app: App): TemplateResult {
   return html`<p class="day">About</p>
     <div class="group">
       <div class="kv"><span>This version</span><span class="dim">${k === undefined ? '…' : line}</span></div>
-      <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use tallybound</a></div>
+      <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use Tallybound</a></div>
       ${
         hasList()
           ? html`<div class="field"><label class="field switch"><span>Check updates</span><input type="checkbox" role="switch" .checked=${checksOn()}

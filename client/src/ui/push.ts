@@ -114,10 +114,10 @@ export async function pushState(): Promise<PushState> {
 export async function turnOn(): Promise<void> {
   const reg = await registration();
   if (!reg)
-    throw new Error('This browser cannot show notifications from tallybound');
+    throw new Error('This browser cannot show notifications from Tallybound');
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error(
-      "This browser's settings block notifications from tallybound"
+      "This browser's settings block notifications from Tallybound"
     );
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,
