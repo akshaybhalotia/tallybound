@@ -111,7 +111,7 @@ Only the device of an earner can give the workspace keys to other persons (D1). 
 ### Also agreed
 
 - **Where the protocol lives:** this file holds the protocol. `SECURITY.md` continues to be the standard "how to report a vulnerability" file, and it has a link to this file.
-- **Argon2id:** 256 MiB and 3 passes. We measured these settings on an iPhone on 2026-12-25 (see [The password, split in two](#the-password-split-in-two)). A test on a real Android phone is still to do before the first release (the memory increased from 64 MiB on 2026-12-25). Later, it is possible to increase them for each user.
+- **Argon2id:** 256 MiB and 3 passes. We measured these settings on an iPhone on 2026-12-25 (see [The password, split in two](#the-password-split-in-two)). The memory increased from 64 MiB on 2026-12-25. The owner decided on 2026-12-26 to not test on a real Android phone. The Android times stay estimates. Later, it is possible to increase the settings for each user.
 - **Recovery code:** 32 characters, in 8 groups of 4.
 - **Invite links:** they expire after 7 days, and each link works only one time.
 - **v1 limits:** the limits in [Limits we document instead of fixing](#limits-we-document-instead-of-fixing).
@@ -860,7 +860,7 @@ Some problems only a device can see, after it decrypts (a change that did not co
 **Still to check, on real phones (step 1c-2).** Each item gets a check before the code that uses it is merged:
 
 - **Argon2id on a phone:**
-  - Measure the time of the settings in the libsodium build on a mid-range Android phone and an iPhone. The target is about 1 s. This was done on an iPhone. The Android times are estimates from a Chromium that was made slower, and from benchmarks. A test on a real Android phone is still to do.
+  - Measure the time of the settings in the libsodium build on a mid-range Android phone and an iPhone. The target is about 1 s. This was done on an iPhone. The Android times are estimates from a Chromium that was made slower, and from benchmarks. The owner decided on 2026-12-26 to not test on a real Android phone.
   - Find the memory limit of the build. This was done on an iPhone: 1 GiB works, and 2 GiB is refused.
 - **Push on an iPhone home-screen app:** checked on a real iPhone on 2026-12-25. The background worker holds no keys, and it does not read IndexedDB. A sealed alert shows its words only when a Tallybound window is open to read it. Otherwise, the worker shows the fixed text for a sealed message.
 - **Push payload size:** test it in Chrome, Firefox and Safari.
