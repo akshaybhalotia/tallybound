@@ -75,7 +75,7 @@ The user guide is for the persons who use the app. Its pages are in `user-docs/`
 
 ### Change a page of the user guide
 
-**Goal:** change or add a page, so that the guide agrees with the app.
+**Goal:** change or add a page, so that the guide agrees with the app. Do this in the same pull request as each change that users can see (AGENTS.md, "Before you push").
 
 **Before you start:** `DIR=docs-site bin/npm ci` one time. `DIR=docs-site` makes `bin/npm` run in `docs-site/`, not in `client/`.
 

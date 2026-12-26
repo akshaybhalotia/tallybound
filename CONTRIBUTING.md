@@ -106,6 +106,7 @@ A pull request must have:
 - A short and clear commit message.
 - Text that tells which items you changed or added. Write this text in STE, as [STYLE.md](./STYLE.md) tells you.
 - An entry in the "Unreleased" section of [CHANGELOG.md](./CHANGELOG.md), if users can see the change.
+- A change to the user guide (`user-docs/`), if users can see the change. The guide must agree with the app.
 
 The pull request template has a list of these checks.
 
