@@ -1060,6 +1060,30 @@ export abstract class EngineSnapshots extends EngineCore {
   }
 
   /**
+   * Record a change to the record of a workspace: a create the first time,
+   * then an update (review C.1.7).
+   *
+   * @param hex - The hex of the workspace.
+   * @param ws - The workspace.
+   * @param fields - The fields of the change.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
+  protected writeRecord(
+    hex: string,
+    ws: Workspace,
+    fields: wire.Fields
+  ): Promise<void> {
+    return this.write(
+      hex,
+      'workspace',
+      ws.id,
+      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
+      fields
+    );
+  }
+
+  /**
    * Record a change.
    *
    * The next sync sends the change, so this works offline
@@ -1090,10 +1114,7 @@ export abstract class EngineSnapshots extends EngineCore {
     this.toOutbox(ws, entityType, entityId, action, fields);
     this.savedAt = Date.now();
     this.emit({type: 'workspace', id: hex});
-    if (sync)
-      await this.sync(hex, 'after').catch(e => {
-        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-      });
+    if (sync) await this.syncIfOnline(hex, 'after');
   }
 
   /**

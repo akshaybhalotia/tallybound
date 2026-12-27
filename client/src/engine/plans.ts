@@ -4,7 +4,6 @@ import {Fault} from '../faults.ts';
 import {monthYear} from '../dates.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
-import {ApiError} from '../api.ts';
 import {Workspace} from '../workspace.ts';
 import {
   ENTRY_TYPES,
@@ -359,13 +358,7 @@ export abstract class EnginePlans extends EngineMoney {
     const ps = this.personalHex();
     if (!ps) throw new Fault('no_personal');
     const ws = await this.open(ps);
-    await this.write(
-      ps,
-      'workspace',
-      ws.id,
-      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
-      {stickers: on}
-    ); // There is no record until the workspace has a main currency.
+    await this.writeRecord(ps, ws, {stickers: on}); // There is no record until the workspace has a main currency.
   }
 
   /**
@@ -1981,9 +1974,7 @@ export abstract class EnginePlans extends EngineMoney {
         left += 1;
       }
     }
-    await this.sync(hex).catch(e => {
-      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-    });
+    await this.syncIfOnline(hex);
     return {changed, left};
   }
 
@@ -3117,13 +3108,9 @@ export abstract class EnginePlans extends EngineMoney {
       .fieldsList(p.record()?.my_exports ?? [])
       .filter(x => !wire.equal(readers.bytes(x.workspace), ws.id))
       .slice(1 - MY_EXPORTS_MAX);
-    await this.write(
-      ps,
-      'workspace',
-      p.id,
-      p.existing('workspace', p.id).exists ? 'update' : 'create',
-      {my_exports: [...mine, {workspace: ws.id, kind, day: today}]}
-    );
+    await this.writeRecord(ps, p, {
+      my_exports: [...mine, {workspace: ws.id, kind, day: today}],
+    });
   }
 
   /**
@@ -3299,13 +3286,7 @@ export abstract class EnginePlans extends EngineMoney {
               ? {workspace: id, off: true}
               : {workspace: id, until: v},
           ];
-    await this.write(
-      ps,
-      'workspace',
-      p.id,
-      p.existing('workspace', p.id).exists ? 'update' : 'create',
-      {export_remind: next}
-    );
+    await this.writeRecord(ps, p, {export_remind: next});
   }
 
   /**
@@ -3341,13 +3322,9 @@ export abstract class EnginePlans extends EngineMoney {
     const rest = wire
       .fieldsList(p.record()?.my_auto_export ?? [])
       .filter(x => !wire.equal(readers.bytes(x.workspace), id));
-    await this.write(
-      ps,
-      'workspace',
-      p.id,
-      p.existing('workspace', p.id).exists ? 'update' : 'create',
-      {my_auto_export: [...rest, {workspace: id, every: v.every, to: v.to}]}
-    );
+    await this.writeRecord(ps, p, {
+      my_auto_export: [...rest, {workspace: id, every: v.every, to: v.to}],
+    });
   }
 
   // --- The projection and what-if (step 5, part 3, version 22) ---------------
