@@ -7,6 +7,7 @@
 import {clip, NOTE_MAX} from './limits.ts';
 import {splitTags} from './content.ts';
 import {TAGS_MAX} from './content.ts';
+import {dayNumber} from './months.ts';
 
 // The settings of a bank file, one list each (review C.2.8). The content rules
 // keep their own lists, by rules version.
@@ -556,14 +557,6 @@ export function readRows(
 }
 
 /**
- * Change a date into a number of days.
- *
- * @param s - The date, as YYYY-MM-DD.
- * @returns The number of days from 1970-01-01.
- */
-const day = (s: string) =>
-  Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
-/**
  * Count the days between two dates.
  *
  * @param a - One date, as YYYY-MM-DD.
@@ -571,7 +564,7 @@ const day = (s: string) =>
  * @returns The number of days.
  */
 export const daysApart = (a: string, b: string): number =>
-  Math.abs(day(a) - day(b));
+  Math.abs(dayNumber(a) - dayNumber(b));
 
 /**
  * Make the key for an account and an amount.

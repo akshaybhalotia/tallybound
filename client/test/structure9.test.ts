@@ -4,6 +4,8 @@ import {strict as assert} from 'node:assert';
 import {nowRows} from '../src/engine/shared.ts';
 import {pctField, pctIn} from '../src/ui/words.ts';
 import {overUnder, type Totals} from '../src/analytics.ts';
+import {addDays, dayNumber} from '../src/months.ts';
+import {daysApart} from '../src/statement.ts';
 
 test('nowRows: each place one time, in the first sequence, and what "Now" leaves (C.3.2)', () => {
   const now = {income: 1000, head: {h1: 300, h2: 50}, group: {g1: 200}};
@@ -75,4 +77,13 @@ test('overUnder: the sums by month, by year, and over all of them (C.1.14)', () 
   ]);
   assert.deepEqual(byYear.all, {got: 600, spent: 570, under: 30});
   assert.deepEqual(byMonth.all, byYear.all);
+});
+
+test('dayNumber and addDays: one copy of the day arithmetic (C.1.14)', () => {
+  assert.equal(dayNumber('1970-01-02'), 1);
+  assert.equal(dayNumber('2026-03-01') - dayNumber('2026-02-28'), 1);
+  assert.equal(dayNumber('2028-03-01') - dayNumber('2028-02-28'), 2);
+  assert.equal(addDays('2027-01-01', -1), '2026-12-31');
+  assert.equal(addDays('2028-02-28', 1), '2028-02-29');
+  assert.equal(daysApart('2026-12-31', '2026-12-01'), 30);
 });

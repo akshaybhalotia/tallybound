@@ -48,6 +48,7 @@ import {
   unrecorded,
 } from '../../loan.ts';
 import * as readers from '../../check.ts';
+import {dayNumber} from '../../months.ts';
 
 /** The account of a loan, as its page reads it. */
 export type LoanAccount = LoanFields &
@@ -487,14 +488,6 @@ function niceTop(max: number): number {
   const pow = 10 ** Math.floor(Math.log10(raw));
   return 3 * pow * ([1, 2, 2.5, 5, 10].find(m => m * pow >= raw) ?? 10);
 }
-/**
- * Change a date to a number of days.
- *
- * @param iso - The date, as "YYYY-MM-DD".
- * @returns The number of days after 1 January 1970.
- */
-const dayNo = (iso: string) =>
-  Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
 
 /**
  * Make the burndown of a loan (design.md, Charts).
@@ -534,8 +527,8 @@ function burndown(
     .toSorted())
     real.push({d, v: real.at(-1)!.v}, {d, v: owedAt(a, entries, d)});
   if (today > a.opened) real.push({d: today, v: real.at(-1)!.v});
-  const lo = Math.min(dayNo(start), dayNo(a.opened));
-  const hi = Math.max(dayNo(f.rows.at(-1)!.date), dayNo(today));
+  const lo = Math.min(dayNumber(start), dayNumber(a.opened));
+  const hi = Math.max(dayNumber(f.rows.at(-1)!.date), dayNumber(today));
   const top = niceTop(Math.max(f.l.principal, ...real.map(p => p.v)));
   /**
    * Find the x position of a date.
@@ -544,7 +537,7 @@ function burndown(
    * @returns The x position.
    */
   const x = (iso: string) =>
-    X0 + ((X1 - X0) * (dayNo(iso) - lo)) / Math.max(hi - lo, 1);
+    X0 + ((X1 - X0) * (dayNumber(iso) - lo)) / Math.max(hi - lo, 1);
   /**
    * Find the y position of an amount.
    *
@@ -574,7 +567,7 @@ function burndown(
    * @returns The amount as text.
    */
   const label = (n: number) => money(a, n).replace(/\.0+$/, '');
-  const firstDay = dayNo(start) < dayNo(a.opened) ? start : a.opened;
+  const firstDay = dayNumber(start) < dayNumber(a.opened) ? start : a.opened;
   const years: string[] = [];
   for (
     let yr = +firstDay.slice(0, 4) + 1;

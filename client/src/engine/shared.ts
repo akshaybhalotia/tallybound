@@ -2517,15 +2517,6 @@ export const localTime = (day: string, hm: string): number =>
     +hm.slice(3, 5)
   ).getTime();
 /**
- * Add days to a day.
- *
- * @param day - The day.
- * @param n - The number of days to add.
- * @returns The new day.
- */
-export const addDays = (day: string, n: number): string =>
-  new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
-/**
  * Get the time zone of this device.
  *
  * @returns The name of the time zone, or "UTC" if the device does not give
