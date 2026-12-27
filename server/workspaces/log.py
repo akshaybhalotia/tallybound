@@ -4,8 +4,11 @@ The server checks each entry against the log before it. Then it gives the
 entry the next ``seq``.
 """
 
+import threading
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
+from functools import cached_property
 
 from django.conf import settings
 from django.db import transaction
@@ -41,6 +44,15 @@ class Incoming:
     # True for an occurrence of a recurring rule (an entry that the rule
     # makes) that the server releases. This change has no ``device_seq``.
     queued: bool = False
+
+    @cached_property
+    def decoded(self):
+        """Decode the body one time only (review C.4.9).
+
+        :returns: The decoded body.
+        :raises WireError: If the body is not correct CBOR.
+        """
+        return wire.decode(self.body)
 
 
 # The notification that the member who added an entry gets for each
@@ -169,15 +181,36 @@ def current_state(workspace: Workspace) -> projection.State:
     :param workspace: The workspace.
     :returns: The state after the last control entry.
     """
-    # ponytail: each time that ``append`` runs, it applies all the control
-    # entries again. This is satisfactory because there are not many control
-    # entries. If their number increases, keep a cache for each workspace.
-    rows = (
-        LogEntry.objects.filter(workspace=workspace, kind=LogEntry.CONTROL)
-        .order_by("seq")
-        .values_list("seq", "body", "signature")
-    )
-    return projection.replay((seq, bytes(body), bytes(sig)) for seq, body, sig in rows)
+    control = LogEntry.objects.filter(workspace=workspace, kind=LogEntry.CONTROL)
+    # The log only grows, thus the last control entry names the state. Its
+    # signature is in the key too, in case a transaction that added it did not
+    # commit. The state is frozen, so callers can share it (review C.4.9).
+    last = control.order_by("-seq").values_list("seq", "signature").first()
+    key = (workspace.id, last[0], bytes(last[1])) if last else (workspace.id, 0, b"")
+    with _states_lock:
+        kept = _states.get(key)
+        if kept is not None:
+            _states.move_to_end(key)
+            return kept
+    rows = control.order_by("seq").values_list("seq", "body", "signature")
+    state = projection.replay((seq, bytes(body), bytes(sig)) for seq, body, sig in rows)
+    with _states_lock:
+        _states[key] = state
+        while len(_states) > _KEEP_STATES:
+            _states.popitem(last=False)
+    return state
+
+
+# The states of the workspaces that the server used last, in this process.
+_KEEP_STATES = 256
+_states: OrderedDict = OrderedDict()
+_states_lock = threading.Lock()
+
+
+def forget_states():
+    """Forget the kept states, for a test that changes the log in place."""
+    with _states_lock:
+        _states.clear()
 
 
 def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
@@ -465,7 +498,7 @@ def check_queued(
     :raises Invalid: (from ``projection``) If the change does not obey a rule.
     :raises WireError: If the body of the change is not correct CBOR.
     """
-    _check_rules_version(wire.decode(e.body))
+    _check_rules_version(e.decoded)
     return projection.check_change(
         state,
         e.body,
@@ -534,7 +567,7 @@ def append(
         for e in entries:
             if e.kind == LogEntry.CHANGE:
                 try:
-                    env = wire.decode(e.body)
+                    env = e.decoded
                     change_ids.add(uuid.UUID(bytes=env["change_id"]))
                     entity_ids.add(uuid.UUID(bytes=env["entity_id"]))
                 except wire.WireError, KeyError, TypeError, ValueError:
@@ -571,7 +604,7 @@ def append(
             )
             try:
                 if e.kind == LogEntry.CONTROL:
-                    body = wire.decode(e.body)
+                    body = e.decoded
                     kind = body.get("type")
                     # A due rotation only makes the workspace more safe. Also,
                     # the devices of earners make it with no request from a
@@ -588,7 +621,7 @@ def append(
                     bodies.append(body)
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
-                    env = wire.decode(e.body)
+                    env = e.decoded
                     _check_rules_version(env)
                     snippet = (
                         isinstance(env, dict) and env.get("entity_type") == "snippet"
@@ -611,6 +644,7 @@ def append(
                             if d in device_seqs
                             else _last_device_seq(workspace, d)
                         ),
+                        env=env,
                         queued=e.queued,
                     )
                     if not e.queued:

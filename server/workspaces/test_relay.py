@@ -23,6 +23,7 @@ from accounts.tasks import prune
 from tallybound import live, wire
 from tallybound.testing import Member, invite_key, ms, post, stale_reauth
 
+from . import log as wslog
 from . import tasks
 from .models import JoinRequest, LogEntry, QueuedChange, Workspace
 
@@ -168,6 +169,7 @@ class QueueTests(TestCase):
             )
         damaged = min(self.ws, other.personal_id)  # The server releases it first.
         LogEntry.objects.filter(workspace_id=damaged, seq=1).update(body=b"not cbor")
+        wslog.forget_states()  # the log never changes in place, except here
         with self.assertLogs("workspaces.tasks", "ERROR"):
             self.assertEqual(tasks.release_due(), 1)
         self.assertEqual(
@@ -483,6 +485,37 @@ class SnapshotTests(TestCase):
         self.assertEqual(
             got["kept"], [{"seq": 2, "device_id": str(self.owner.device_id)}]
         )
+
+    def test_an_upload_at_a_kept_seq_or_before_is_refused(self):
+        # Review C.4.6: one snapshot for each seq, none older than a kept one.
+        self.assertEqual(self.upload(b"a" * 100).status_code, 200)
+        for seq in (2, 1):
+            r = self.upload(b"b" * 100, seq=seq)
+            self.assertEqual(
+                (r.status_code, r.json()["error"]), (409, "stale_snapshot")
+            )
+        with self.assertWarns(Warning):
+            got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
+        self.assertEqual(got, b"a" * 100)
+
+    def test_a_device_that_was_away_gets_a_snapshot_from_before(self):
+        # Review C.4.4.
+        self.upload(b"a" * 100, seq=1)
+        self.upload(b"b" * 100, seq=2)
+        url = f"/api/v1/workspaces/{self.ws}/snapshots"
+        self.assertEqual(self.c.get(url).json()["snapshot"]["seq"], 2)
+        self.assertEqual(self.c.get(f"{url}?at_most=1").json()["snapshot"]["seq"], 1)
+        got = self.c.get(f"{url}?at_most=0").json()
+        self.assertEqual((got["snapshot"], len(got["kept"])), (None, 2))
+        self.assertEqual(self.c.get(f"{url}?at_most=x").status_code, 400)
+
+    def test_the_state_is_kept_until_a_control_entry_comes(self):
+        # Review C.4.9.
+        ws = Workspace.objects.get(id=self.ws)
+        first = wslog.current_state(ws)
+        self.assertIs(wslog.current_state(ws), first)
+        LogEntry.objects.filter(workspace=ws, seq=ws.last_seq).delete()
+        self.assertIsNot(wslog.current_state(ws), first)
 
     def test_latest_says_when_it_was_received(self):
         self.upload(b"x" * 100)

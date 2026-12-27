@@ -211,6 +211,10 @@ export class App extends LitElement {
     } else if (e.type === 'online') {
       this.online = e.online;
       this.requestUpdate();
+    } else if (e.type === 'check') {
+      // Only Backups shows the progress of a check (review C.4.3).
+      if (e.id === this.current && this.path === '/settings/backups')
+        void this.refresh(true);
     } else if (this.status === 'ready') {
       // A sync of a different workspace does not load this screen again.
       void this.refresh(e.type !== 'workspace' || e.id === this.current);

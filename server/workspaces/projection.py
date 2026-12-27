@@ -625,6 +625,7 @@ def check_change(
     seq: int,
     last_device_seq: Callable[[bytes], int],
     queued: bool = False,
+    env=None,
 ) -> Change:
     """Check a change at position ``seq`` with rules 1 to 3 of protocol.md.
 
@@ -642,11 +643,13 @@ def check_change(
         a device.
     :param queued: True for an occurrence of a recurring rule (an entry that
         the rule makes) that the server releases.
+    :param env: The envelope, already decoded, if the caller has it.
     :returns: The checked change.
     :raises Invalid: If the change does not obey a rule.
     """
     try:
-        env = wire.decode(envelope_bytes)
+        if env is None:
+            env = wire.decode(envelope_bytes)
     except wire.WireError as e:
         raise Invalid("malformed", str(e)) from e
     if not _is_version_1(env):

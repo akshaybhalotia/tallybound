@@ -28,7 +28,9 @@ import {
   type Attention,
   type Entry,
   type Me,
+  type LogPage,
   type Pending,
+  type ServerEntry,
   readLogPage,
   readPending,
   readServerEntry,
@@ -294,6 +296,7 @@ export type EngineEvent =
   | {type: 'status'; status: Status}
   | {type: 'online'; online: boolean}
   | {type: 'workspace'; id: string}
+  | {type: 'check'; id: string}
   | {type: 'workspaces'}
   | {type: 'notifications'};
 
@@ -949,6 +952,71 @@ const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({
   sealed: wire.b64e(sodium.crypto_box_seal(key, pk)),
 });
 
+// The words for a device that cannot give the memory of Argon2id.
+const NO_MEMORY =
+  'This device does not have sufficient free memory for the password. Close other apps and tabs, then try again';
+
+/**
+ * Stretch a password with Argon2id in a worker that stops after it.
+ *
+ * The 256 MiB of the stretch go back to the device when the worker stops
+ * (review C.4.7). If the device cannot start a worker (the tests in Node),
+ * the stretch runs here.
+ *
+ * @param password - The password.
+ * @param salt - The salt.
+ * @param opslimit - The number of passes.
+ * @param memlimit - The memory, in bytes.
+ * @returns The stretched password, 32 bytes.
+ * @throws Error if the device does not have the memory.
+ */
+async function stretch(
+  password: string,
+  salt: Bytes,
+  opslimit: number,
+  memlimit: number
+): Promise<Bytes> {
+  /**
+   * Stretch the password here, in this worker.
+   *
+   * @returns The stretched password.
+   * @throws Error if the device does not have the memory.
+   */
+  const here = () => {
+    try {
+      return wire.stretchPassword(password, salt, opslimit, memlimit);
+    } catch {
+      throw new Error(NO_MEMORY);
+    }
+  };
+  let w: Worker;
+  try {
+    w = new Worker('/assets/stretch.js', {type: 'module'});
+  } catch {
+    return here();
+  }
+  try {
+    return await new Promise<Bytes>((resolve, reject) => {
+      w.addEventListener('message', ({data}: MessageEvent) =>
+        readers.isRec(data) && data.key instanceof Uint8Array
+          ? resolve(data.key)
+          : reject(new Error(NO_MEMORY))
+      );
+      // The worker did not start: do the stretch here.
+      w.addEventListener('error', () => {
+        try {
+          resolve(here());
+        } catch (e) {
+          reject(e);
+        }
+      });
+      w.postMessage({password, salt, opslimit, memlimit}, []);
+    });
+  } finally {
+    w.terminate();
+  }
+}
+
 /**
  * Make the data for a new password.
  *
@@ -956,16 +1024,16 @@ const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({
  * @returns The data that the server stores (the Argon2 settings and the auth
  *   key), and the key that locks the master key.
  */
-function newPassword(password: string): {
+async function newPassword(password: string): Promise<{
   fields: {
     kdf: {salt: string; opslimit: number; memlimit: number};
     auth_key: string;
   };
   passwordKey: Bytes;
-} {
+}> {
   const salt = f.random(16);
   const [authKey, passwordKey] = wire.splitPassword(
-    wire.stretchPassword(password, salt, KDF.opslimit, KDF.memlimit)
+    await stretch(password, salt, KDF.opslimit, KDF.memlimit)
   );
   return {
     fields: {
@@ -2213,7 +2281,7 @@ export class Engine {
       notifySk: f.random(32),
       recoveryCode: wire.recoveryCodeBytes(o.recoveryCode),
     };
-    const {fields, passwordKey} = newPassword(o.password);
+    const {fields, passwordKey} = await newPassword(o.password);
     const account: AccountRow = {
       user_id: userId,
       username: o.username,
@@ -2339,7 +2407,7 @@ export class Engine {
       );
     }
     const [authKey, passwordKey] = wire.splitPassword(
-      wire.stretchPassword(
+      await stretch(
         password,
         salt,
         readers.num(s.opslimit),
@@ -2601,7 +2669,7 @@ export class Engine {
     const device = this.newDevice(o.deviceName);
     const me = await this.api.post('reset-signin', {
       token,
-      ...newPassword(o.password).fields,
+      ...(await newPassword(o.password)).fields,
       device: this.devicePayload(device),
     });
     this.saveAccount({
@@ -2904,7 +2972,7 @@ export class Engine {
    */
   async changePassword(password: string): Promise<void> {
     const a = this.account!;
-    const {fields, passwordKey} = newPassword(password);
+    const {fields, passwordKey} = await newPassword(password);
     await this.post('password', {
       ...fields,
       umk_by_password: wire.b64e(
@@ -4478,9 +4546,36 @@ export class Engine {
     await this.coalesce(hex, () =>
       this.noteFailure(hex, () => this.syncOnce(hex))
     );
-    if (topUps === 'wait') await this.topUps(hex);
-    // The next sync tries it again.
-    else void this.topUps(hex).catch(() => {});
+    if (topUps === 'wait') {
+      await this.copyLater(hex);
+      await this.topUps(hex);
+    } else {
+      // A save does not wait for the copies in your books (review C.4.1).
+      // The next sync tries them again.
+      void this.copyLater(hex).catch(() => {});
+      void this.topUps(hex).catch(() => {});
+    }
+  }
+
+  /**
+   * Copy what a household recorded with your accounts into your books, after
+   * a sync of the household.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @throws ApiError if the sync of your books fails for a cause other than
+   *   offline.
+   */
+  private copyLater(hex: string): Promise<void> {
+    return this.coalesce(`copy:${hex}`, async () => {
+      if (this.status !== 'ready' || this.workspaceStatus(hex) !== 'ok') return;
+      const ws = await this.open(hex);
+      if (
+        ws.state.kind !== 'household' ||
+        !rules.isMember(ws.state, this.userHex)
+      )
+        return;
+      await this.copyMoves(ws);
+    });
   }
 
   /**
@@ -4685,7 +4780,6 @@ export class Engine {
       if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
     }
     await this.push(ws);
-    if (ws.state.kind === 'household') await this.copyMoves(ws);
     this.snapshotLater(ws);
     this.checkLater(ws);
   }
@@ -4840,21 +4934,25 @@ export class Engine {
       );
     // Sent changes that the log now holds leave the outbox.
     // (This occurs for a send whose response was lost.)
+    const left: string[] = [];
     for (const r of this.db.selectObjects(
-      'select id, change_id from outbox where workspace_id = ?',
+      'select id, change_id, entity_type from outbox where workspace_id = ?',
       [ws.id]
     )) {
       if (
         ws.db.selectValue('select 1 from changes where change_id = ?', [
           readers.bytes(r.change_id),
         ])
-      )
+      ) {
         this.db.exec({
           sql: 'delete from outbox where id = ?',
           bind: [readers.num(r.id)],
         });
+        left.push(readers.str(r.entity_type));
+      }
     }
-    ws.forgetUnsent();
+    // A pull that removes nothing keeps the kept results (review C.4.2).
+    if (left.length) ws.forgetUnsent(left);
   }
 
   /**
@@ -4950,7 +5048,7 @@ export class Engine {
             sql: 'delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?',
             bind: [ws.id, bad.entity_type, bad.entity_id, bad.id],
           });
-          ws.forgetUnsent();
+          ws.forgetUnsent([bad.entity_type]);
           continue;
         }
         throw e;
@@ -5074,12 +5172,14 @@ export class Engine {
     )?.last_seq;
     // The log is too short for a snapshot, so do not ask the server.
     if (typeof head === 'number' && head < snap.SAVES_AT_LEAST) return ws;
-    const latest = await this.latestSnapshot(ws);
+    // The device of a member that was away starts from a snapshot from before
+    // it went away, and replays the log after it. Thus it still hears what
+    // occurred in that time (review C.4.4).
+    const notified =
+      row.notified_seq == null ? undefined : readers.num(row.notified_seq);
+    const latest = await this.latestSnapshot(ws, notified);
     if (!latest || latest.seq < snap.SAVES_AT_LEAST) return ws;
-    // The device of a viewer that was away since before the snapshot replays
-    // the log. Thus it still hears what occurred in that time.
-    if (row.notified_seq != null && latest.seq > readers.num(row.notified_seq))
-      return ws;
+    if (notified !== undefined && latest.seq > notified) return ws;
     const seen: {maker?: snap.Maker} = {};
     try {
       let shown = 0;
@@ -5141,13 +5241,18 @@ export class Engine {
    * Get what the server says of the latest snapshot.
    *
    * @param ws - The workspace.
+   * @param atMost - If given, the newest snapshot at or before this seq.
    * @returns The latest snapshot, or null if there is none. Also null if the
    *   request fails for a cause other than offline.
    * @throws ApiError if the device is offline or the session ended.
    */
-  private async latestSnapshot(ws: Workspace): Promise<snap.Latest | null> {
+  private async latestSnapshot(
+    ws: Workspace,
+    atMost?: number
+  ): Promise<snap.Latest | null> {
+    const q = atMost === undefined ? '' : `?at_most=${atMost}`;
     return readLatest(
-      await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then(
+      await this.get(`workspaces/${uuid(ws.id)}/snapshots${q}`).then(
         r => r.snapshot,
         quietly
       )
@@ -5551,6 +5656,8 @@ export class Engine {
     // The check owns these copies and closes them (review C.1.3).
     let rebuilt: Workspace | null = null;
     let theirs: Workspace | null = null;
+    // The pages of the log stay in memory for the replays after the first.
+    const log: LogCache = {entries: [], keys: []};
     try {
       rebuilt = await this.replayInto(
         this.storage.scratch(WORKSPACE_SCHEMA),
@@ -5559,8 +5666,11 @@ export class Engine {
         done => {
           c.done = done;
           c.total = Math.max(ws.appliedSeq, done);
-          this.emit({type: 'workspace', id: hex});
-        }
+          // Only Backups shows the progress (review C.4.3).
+          this.emit({type: 'check', id: hex});
+        },
+        undefined,
+        log
       );
       if (!rebuilt) return; // stopped
       const latest = await this.latestSnapshot(ws);
@@ -5574,7 +5684,9 @@ export class Engine {
             fetched.db,
             ws,
             () => at,
-            () => {}
+            () => {},
+            undefined,
+            log
           );
           if (!theirs) return; // stopped
         } catch (e) {
@@ -5588,20 +5700,27 @@ export class Engine {
       const theirsDiffer =
         !!theirs &&
         theirs.appliedSeq === rebuilt.appliedSeq &&
-        digest(theirs.db) !== digest(rebuilt.db);
+        (await digest(theirs.db)) !== (await digestAt(rebuilt));
       theirs?.db.close();
       theirs = null;
-      while (rebuilt.appliedSeq < ws.appliedSeq)
-        if (
-          !(await this.replayInto(
-            rebuilt.db,
-            ws,
-            () => ws.appliedSeq,
-            () => {},
-            rebuilt
-          ))
-        )
-          return;
+      // A sync can move this copy while the hash of the rebuilt copy is made.
+      // Then the rebuilt copy catches up again.
+      let rebuiltHash = '';
+      do {
+        while (rebuilt.appliedSeq < ws.appliedSeq)
+          if (
+            !(await this.replayInto(
+              rebuilt.db,
+              ws,
+              () => ws.appliedSeq,
+              () => {},
+              rebuilt,
+              log
+            ))
+          )
+            return;
+        rebuiltHash = await digestAt(rebuilt);
+      } while (rebuilt.appliedSeq < ws.appliedSeq);
       const off = logDifference(ws.db, rebuilt.db, ws.appliedSeq);
       if (off !== null) {
         // The server's log is not the log that this device checked.
@@ -5620,7 +5739,7 @@ export class Engine {
         return;
       }
       if (bad && latest) this.badSnapshot(ws, latest, seen.maker ?? null, bad);
-      const mineDiffers = digest(ws.db) !== digest(rebuilt.db);
+      const mineDiffers = digestNow(ws.db) !== rebuiltHash;
       const row = this.db.selectObject(
         'select saved, started_from, started_made_at, started_device from workspaces where id = ?',
         [ws.id]
@@ -5716,6 +5835,8 @@ export class Engine {
    * @param progress - Gets the seq that the copy applied.
    * @param onto - A Workspace that the engine made before. If there is one,
    *   the engine continues with it.
+   * @param log - The pages of the log that the check got before. The function
+   *   adds the pages that it gets.
    * @returns The Workspace, or null if the check stopped.
    * @throws Error if a page of the log brings no entry before `until()`
    *   (review A.8). The function closes the copy first.
@@ -5727,7 +5848,8 @@ export class Engine {
     ws: Workspace,
     until: () => number,
     progress: (done: number) => void,
-    onto?: Workspace
+    onto?: Workspace,
+    log: LogCache = {entries: [], keys: []}
   ): Promise<Workspace | null> {
     const createHash =
       readers.opt(readers.bytes)(
@@ -5744,18 +5866,33 @@ export class Engine {
           copy.db.close();
           return null;
         }
-        const page = readLogPage(
-          await this.get(
-            `workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`
-          )
-        );
-        copy.offerKeys(page.keys);
-        const entries = page.entries.filter(e => e.seq <= until());
+        const after = copy.appliedSeq;
+        let entries = keptAfter(log, after, until());
+        if (entries.length) copy.offerKeys(log.keys);
+        else {
+          const page = readLogPage(
+            await this.get(`workspaces/${uuid(ws.id)}/log?after=${after}`)
+          );
+          log.keys.push(...page.keys);
+          if (page.entries[0]?.seq === (log.entries.at(-1)?.seq ?? 0) + 1)
+            log.entries.push(...page.entries);
+          copy.offerKeys(page.keys);
+          entries = page.entries.filter(e => e.seq <= until());
+        }
         // A page that makes no progress would repeat for ever.
         if (!entries.length)
           throw new Error('The server stopped the log before its end.');
-        copy.apply(entries, me);
-        progress(copy.appliedSeq);
+        // Small parts let the calls of the screens run between them (review
+        // C.4.3).
+        for (let i = 0; i < entries.length; i += APPLY_PART) {
+          if (this.checks.get(ws.hex)?.stop) {
+            copy.db.close();
+            return null;
+          }
+          copy.apply(entries.slice(i, i + APPLY_PART), me);
+          progress(copy.appliedSeq);
+          await pause();
+        }
       }
       return copy;
     } catch (e) {
@@ -5794,11 +5931,35 @@ export class Engine {
       });
       return;
     }
-    if (Date.now() - at < CHECK_EVERY_MS) return;
+    if (Date.now() - at < CHECK_EVERY_MS || this.checkWaits.has(ws.hex)) return;
+    // The check waits until the user did not save for a time, and does not
+    // run when the device saves data (review C.4.3). A later sync tries again.
+    const nav: unknown = globalThis.navigator;
+    const net = readers.isRec(nav) ? nav.connection : undefined;
+    if (
+      readers.isRec(net) &&
+      (net.saveData === true || net.type === 'cellular')
+    )
+      return;
+    this.checkWaits.add(ws.hex);
+    const idle = this.checkIdleMs;
     this.snapshotting = this.snapshotting
-      .then(() => this.checkWorkspace(ws.hex))
+      .then(() => new Promise(r => setTimeout(r, idle)))
+      .then(() => {
+        this.checkWaits.delete(ws.hex);
+        // A save in the wait moves the check to a later sync.
+        return idle && Date.now() - this.savedAt < idle
+          ? undefined
+          : this.checkWorkspace(ws.hex);
+      })
       .catch(() => {});
   }
+  // The workspaces whose check waits for the user to stop saving.
+  private checkWaits = new Set<string>();
+  // The time with no save before the monthly check starts.
+  private checkIdleMs = CHECK_IDLE_MS;
+  // The time of the last save on this device.
+  private savedAt = 0;
 
   /**
    * Get the data for the "Saved copy" section of Backups (7a).
@@ -5966,19 +6127,36 @@ export class Engine {
     const epoch = ws.state.epoch;
     const key = ws.key(epoch, me);
     if (!key) return;
-    const sealed = snap.seal(
-      this.storage.bytesOf(ws.db),
-      key,
-      ws.id,
-      seq,
-      epoch
-    );
-    /** Record the time and the epoch of the last snapshot of this device. */
-    const done = () =>
+    /**
+     * Record the time and the epoch of the last snapshot of this device.
+     *
+     * @param at - The time of the snapshot.
+     */
+    const done = (at = Date.now()) =>
       void this.db.exec({
         sql: 'update workspaces set snapshot_at = ?, snapshot_epoch = ? where id = ?',
-        bind: [Date.now(), epoch, ws.id],
+        bind: [at, epoch, ws.id],
       });
+    // If another device sent a snapshot in the last week, this device does
+    // not send one too (review C.4.6).
+    if (!force) {
+      const latest = await this.latestSnapshot(ws);
+      const madeAt = latest?.made_at;
+      if (
+        latest?.epoch === epoch &&
+        typeof madeAt === 'number' &&
+        Date.now() - madeAt < snap.EVERY_MS
+      ) {
+        done(madeAt);
+        return;
+      }
+    }
+    const bytes = this.storage.bytesOf(ws.db);
+    // Do not seal a copy that is too large (review C.4.11).
+    const sealed =
+      bytes.length > snap.MAX_BYTES
+        ? bytes
+        : snap.seal(bytes, key, ws.id, seq, epoch);
     if (sealed.length > snap.MAX_BYTES) {
       // Keep one note, and try again in one week (Q3).
       this.db.exec({
@@ -5995,14 +6173,19 @@ export class Engine {
       seq,
       epoch
     );
-    await this.call(() =>
-      this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
-        'X-Tallybound-Seq': String(seq),
-        'X-Tallybound-Epoch': String(epoch),
-        'X-Tallybound-Device': uuid(me.deviceId),
-        'X-Tallybound-Signature': wire.b64e(signature),
-      })
-    );
+    try {
+      await this.call(() =>
+        this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
+          'X-Tallybound-Seq': String(seq),
+          'X-Tallybound-Epoch': String(epoch),
+          'X-Tallybound-Device': uuid(me.deviceId),
+          'X-Tallybound-Signature': wire.b64e(signature),
+        })
+      );
+    } catch (e) {
+      // The server has a snapshot at this seq or a later one: wait a week.
+      if (!(e instanceof ApiError && e.code === 'stale_snapshot')) throw e;
+    }
     this.db.exec({
       sql: "delete from snapshot_notes where workspace_id = ? and kind = 'too_big'",
       bind: [ws.id],
@@ -6039,6 +6222,7 @@ export class Engine {
     const ws = await this.ws(hex);
     this.me(); // the device must be unlocked
     this.toOutbox(ws, entityType, entityId, action, fields);
+    this.savedAt = Date.now();
     this.emit({type: 'workspace', id: hex});
     if (sync)
       await this.sync(hex, 'after').catch(e => {
@@ -7212,7 +7396,7 @@ export class Engine {
     }
     if (!wrote && !failed) this.copied.set(home.hex, at);
     if (wrote)
-      await this.sync(personal).catch(e => {
+      await this.sync(personal, 'after').catch(e => {
         if (!(e instanceof ApiError && e.code === 'offline')) throw e;
       });
   }
@@ -7636,7 +7820,7 @@ export class Engine {
         );
     if (!wrote && !failed) this.shared.set(home.hex, at);
     if (wrote)
-      await this.sync(personal).catch(e => {
+      await this.sync(personal, 'after').catch(e => {
         if (!(e instanceof ApiError && e.code === 'offline')) throw e;
       });
   }
@@ -8219,8 +8403,12 @@ export class Engine {
     // Group the queue by item, so that there is no scan of the queue for each
     // date (review C.4.1).
     const byEntity = new Map<string, typeof queued>();
-    for (const q of queued)
-      byEntity.set(q.entity, [...(byEntity.get(q.entity) ?? []), q]);
+    for (const q of queued) {
+      // Add to the list in place, not a new copy each time (review C.4.11).
+      const list = byEntity.get(q.entity);
+      if (list) list.push(q);
+      else byEntity.set(q.entity, [q]);
+    }
     const fresh: Array<{p: Pending; at: number; alerts: Bytes[]}> = [];
     // The queued copies that are still as their rule makes them.
     const keep = new Set<string>();
@@ -8365,7 +8553,9 @@ export class Engine {
         break;
       }
     }
-    if (wrote) await this.push(ws);
+    // Push in the job of the workspace, so that a sync never sends the same
+    // rows at the same time.
+    if (wrote) await this.coalesce(ws.hex, () => this.push(ws));
     return complete;
   }
 
@@ -12509,6 +12699,20 @@ export class Engine {
     const groupOf = (h: string | undefined) =>
       h ? (readers.opt(readers.str)(heads.get(h)?.group) ?? '') : '';
     const countsIn = this.countsIn(ws, b, day);
+    const firstDay = this.headFrom(ws);
+    /**
+     * Get the first day of a budget head, or "" if it has none.
+     *
+     * @param h - The ID of the budget head, as hex.
+     * @returns The first day.
+     */
+    const fromOf = (h: string) => {
+      try {
+        return firstDay(h);
+      } catch {
+        return '';
+      }
+    };
     const creators = new Map(
       ['spend', 'refund', 'emi', 'income', 'transfer'].map(t => [
         t,
@@ -12583,10 +12787,10 @@ export class Engine {
         // Count as the Budget does (review A.5). An entry with an early date
         // counts in the first month of its budget head. An entry on a stopped
         // budget head counts in the budget head that took over.
+        // One map of first days, not two lookups for each entry (review
+        // C.4.10).
         const headFrom = x.head
-          ? readers.opt(readers.str)(
-              ws.entity('head', readers.bytes(x.head))?.fields.from
-            )
+          ? fromOf(wire.hex(readers.bytes(x.head))) || undefined
           : undefined;
         const month = monthName(
           headFrom
@@ -14368,10 +14572,13 @@ export class Engine {
      *
      * @param hid - The head ID, as hex.
      * @param flow - The flow.
-     * @returns The map of extra flows.
      */
-    const add = (hid: string, flow: Flow) =>
-      extra.set(hid, [...(extra.get(hid) ?? []), flow]);
+    const add = (hid: string, flow: Flow) => {
+      // Add to the list in place, not a new copy each time (review C.4.11).
+      const list = extra.get(hid);
+      if (list) list.push(flow);
+      else extra.set(hid, [flow]);
+    };
     const out = new Map<
       string,
       {fields: wire.Fields; months: Month[]; stop: HeadStop | null}
@@ -15562,6 +15769,31 @@ export class Engine {
    */
   async log(hex: string, today = localDay()): Promise<LogView> {
     const ws = await this.open(hex);
+    // The Log loads again at each event. It is built again only if the copy
+    // changed (review C.4.8).
+    const key = `${ws.version}|${ws.appliedSeq}|${today}|${this.userHex}`;
+    const kept = this.logKept.get(ws);
+    if (kept?.key === key) return kept.view;
+    const view = await this.buildLog(hex, ws, today);
+    this.logKept.set(ws, {key, view});
+    return view;
+  }
+  private logKept = new WeakMap<Workspace, {key: string; view: LogView}>();
+
+  /**
+   * Build the Log of a workspace (see `log`).
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @param ws - The workspace.
+   * @param today - The date of today.
+   * @returns The rows of the Log.
+   * @throws Malformed if a field has an incorrect type.
+   */
+  private async buildLog(
+    hex: string,
+    ws: Workspace,
+    today: string
+  ): Promise<LogView> {
     const day = monthDays(ws.record());
     // Record key -> the fields of the record up to now.
     const now = new Map<string, wire.Fields>();
@@ -16794,6 +17026,8 @@ const HISTORY_AMOUNTS = [
 ];
 // The devices of earners check each workspace one time each month (6b).
 const CHECK_EVERY_MS = 30 * 86_400_000;
+// The time with no save before the monthly check starts.
+const CHECK_IDLE_MS = 60_000;
 // The device in a note when no device is known.
 const NO_DEVICE = '00'.repeat(16);
 
@@ -16884,41 +17118,129 @@ export function logDifference(a: Db, b: Db, upTo: number): number | null {
  *
  * The hash does not include the keys. Each copy opens the keys that it needs,
  * and the app checks them against the commitments of the log in all cases.
+ * SQLite writes each row as text (`quote()`), and the hash takes the text in
+ * parts of 64 KB, with a pause between tables (review C.4.3).
  *
  * @param db - The database.
  * @returns The hash, as hex.
  */
-function digest(db: Db): string {
+function* digestSteps(db: Db): Generator<void, string> {
   const h = sodium.crypto_generichash_init(null, 32);
   const te = new TextEncoder();
   // The hash of each entry is left out: copies from before it have none.
-  const tables: Array<[string, string, string]> = [
-    ['control', '*', 'seq'],
+  const tables: Array<[string, string[], string]> = [
+    ['control', [], 'seq'],
     [
       'changes',
-      'seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time, verdict, server_fault',
+      'seq change_id author device_id entity_type entity_id action payload seen_seq epoch client_time verdict server_fault'.split(
+        ' '
+      ),
       'seq',
     ],
-    ['entities', '*', 'entity_type, entity_id'],
-    ['fields', '*', 'entity_type, entity_id, field'],
-    ['device_seqs', '*', 'device_id'],
+    ['entities', [], 'entity_type, entity_id'],
+    ['fields', [], 'entity_type, entity_id, field'],
+    ['device_seqs', [], 'device_id'],
   ];
-  for (const [t, cols, order] of tables) {
-    sodium.crypto_generichash_update(h, te.encode(`${t}\n`));
+  for (const [t, named, order] of tables) {
+    // The names come from this list and from the schema of this app.
+    const cols = named.length
+      ? named
+      : db
+          .selectValues(`select name from pragma_table_info('${t}')`)
+          .map(String);
+    const row = cols.map(c => `quote("${c}")`).join(` || ',' || `);
+    let part = `${t}\n`;
     db.exec({
-      sql: `select ${cols} from ${t} order by ${order}`,
+      sql: `select ${row} from ${t} order by ${order}`,
       rowMode: 'array',
-      callback: row => {
-        sodium.crypto_generichash_update(
-          h,
-          te.encode(
-            `${JSON.stringify(row.map(v => (v instanceof Uint8Array ? wire.hex(v) : v)))}\n`
-          )
-        );
+      callback: r => {
+        part += `${typeof r[0] === 'string' ? r[0] : ''}\n`;
+        if (part.length >= 65_536) {
+          sodium.crypto_generichash_update(h, te.encode(part));
+          part = '';
+        }
       },
     });
+    sodium.crypto_generichash_update(h, te.encode(part));
+    yield;
   }
   return wire.hex(sodium.crypto_generichash_final(h, 32));
+}
+
+/**
+ * Calculate the hash of a copy that only the check uses, with a pause after
+ * each table.
+ *
+ * @param db - The database.
+ * @returns The hash, as hex.
+ */
+export async function digest(db: Db): Promise<string> {
+  const steps = digestSteps(db);
+  for (let r = steps.next(); ; r = steps.next()) {
+    if (r.done) return r.value;
+    await pause();
+  }
+}
+
+/**
+ * Calculate the hash of the copy that the device uses, with no pause. Thus no
+ * sync changes it while the hash is made.
+ *
+ * @param db - The database.
+ * @returns The hash, as hex.
+ */
+export function digestNow(db: Db): string {
+  const steps = digestSteps(db);
+  for (let r = steps.next(); ; r = steps.next()) if (r.done) return r.value;
+}
+
+// The hash of a copy at its seq, so that a copy that did not move is not read
+// two times.
+const digests = new WeakMap<Workspace, {seq: number; hash: string}>();
+/**
+ * Calculate the hash of a Workspace that a check made, or give the hash from
+ * before if its seq did not change.
+ *
+ * @param ws - The Workspace.
+ * @returns The hash, as hex.
+ */
+async function digestAt(ws: Workspace): Promise<string> {
+  const kept = digests.get(ws);
+  if (kept?.seq === ws.appliedSeq) return kept.hash;
+  const hash = await digest(ws.db);
+  digests.set(ws, {seq: ws.appliedSeq, hash});
+  return hash;
+}
+
+// The entries that a check applies in one transaction.
+const APPLY_PART = 50;
+/**
+ * Wait for the calls that wait to run.
+ *
+ * @returns A promise that resolves after them.
+ */
+const pause = () => new Promise<void>(r => setTimeout(r, 0));
+
+// The pages of the log that one check got.
+export type LogCache = {entries: ServerEntry[]; keys: LogPage['keys']};
+/**
+ * Get the kept entries after a seq, up to a last seq.
+ *
+ * @param log - The kept pages.
+ * @param after - The last seq that the copy applied.
+ * @param until - The last seq to give.
+ * @returns The entries, or none if the kept pages do not start just after
+ *   `after`.
+ */
+export function keptAfter(
+  log: LogCache,
+  after: number,
+  until: number
+): ServerEntry[] {
+  const first = log.entries[0]?.seq;
+  if (first === undefined || after + 1 < first) return [];
+  const at = after + 1 - first;
+  return log.entries.slice(at, at + 500).filter(e => e.seq <= until);
 }
 
 /**

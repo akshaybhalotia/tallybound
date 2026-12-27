@@ -54,6 +54,7 @@ const options: esbuild.BuildOptions = {
     {in: 'src/main.ts', out: 'main'},
     {in: 'src/worker.ts', out: 'worker'},
     {in: 'src/sqlrun.ts', out: 'sqlrun'},
+    {in: 'src/stretch.ts', out: 'stretch'},
     {in: 'src/ui/app.css', out: 'app'},
     ...(gallery ? [{in: 'src/gallery.ts', out: 'gallery'}] : []),
   ],

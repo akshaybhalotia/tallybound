@@ -82,7 +82,7 @@ def _only_own(request, entries):
     device = current_device(request)
     for i, e in enumerate(entries):
         try:
-            body = wire.decode(e.body)
+            body = e.decoded
         except wire.WireError as err:
             raise ApiError(400, "entry_rejected", str(err), index=i) from err
         if body.get("signer" if e.kind == "control" else "author") != me:
@@ -619,14 +619,28 @@ KEEP_SNAPSHOTS = 3
 MAX_SNAPSHOT_BYTES = 200 * 1024 * 1024
 
 
-def _snapshot_path(workspace_id, seq):
+def _kept(kept):
+    """Give the seq and the device of each kept snapshot.
+
+    :param kept: The snapshots.
+    :returns: The list.
+    """
+    return [{"seq": k.seq, "device_id": str(k.device_id)} for k in kept]
+
+
+def _snapshot_path(workspace_id, seq, blob_hash):
     """Find the path of a snapshot file.
+
+    The name has the hash, so two uploads at the same ``seq`` never write the
+    same file (review C.4.6).
 
     :param workspace_id: The ID of the workspace.
     :param seq: The ``seq`` of the snapshot.
+    :param blob_hash: The hash of the file.
     :returns: The path in the data folder.
     """
-    return settings.DATA_DIR / "snapshots" / str(workspace_id) / f"{seq}.bin"
+    name = f"{seq}-{bytes(blob_hash).hex()}.bin"
+    return settings.DATA_DIR / "snapshots" / str(workspace_id) / name
 
 
 @api(methods=("GET", "POST"), json_body=False)
@@ -649,11 +663,24 @@ def snapshots(request, workspace_id):
         kept = list(Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq"))
         if not kept:
             return {"snapshot": None, "kept": []}
-        s = kept[0]
+        # A device that was away asks for the newest snapshot from before
+        # (review C.4.4).
+        at_most = request.GET.get("at_most")
+        if at_most is not None:
+            try:
+                limit = int(at_most)
+            except ValueError:
+                raise ApiError(400, "bad_field", "at_most must be a number") from None
+            below = [k for k in kept if k.seq <= limit]
+        else:
+            below = kept
+        if not below:
+            return {"snapshot": None, "kept": _kept(kept)}
+        s = below[0]
         return {
             # A device checks an alert about a snapshot against this list
             # (review A.4).
-            "kept": [{"seq": k.seq, "device_id": str(k.device_id)} for k in kept],
+            "kept": _kept(kept),
             "snapshot": {
                 "seq": s.seq,
                 "epoch": s.epoch,
@@ -697,12 +724,15 @@ def snapshots(request, workspace_id):
             "bad_snapshot",
             "seq must be in the Log, and epoch must be the latest epoch",
         )
+    # A snapshot at this seq or a later one is already here (review C.4.6).
+    if Snapshot.objects.filter(workspace=workspace, seq__gte=seq).exists():
+        raise ApiError(409, "stale_snapshot", "The server has a newer snapshot.")
     # Write the body to the disk in parts, and calculate the hash at the same
     # time. The body can be much more than the memory limit of Django.
-    path = _snapshot_path(workspace.id, seq)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    folder = settings.DATA_DIR / "snapshots" / str(workspace.id)
+    folder.mkdir(parents=True, exist_ok=True)
     tmp, hasher, size = (
-        path.with_suffix(f".{uuid.uuid4().hex}.tmp"),
+        folder / f"{seq}.{uuid.uuid4().hex}.tmp",
         nacl_hashlib.blake2b(digest_size=32),
         0,
     )
@@ -723,24 +753,34 @@ def snapshots(request, workspace_id):
             signature,
         ):
             raise ApiError(400, "bad_snapshot", "the signature is not correct")
+        path = _snapshot_path(workspace.id, seq, blob_hash)
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
-    Snapshot.objects.update_or_create(
-        workspace=workspace,
-        seq=seq,
-        defaults={
-            "epoch": epoch,
-            "device_id": device_id,
-            "size": size,
-            "blob_hash": blob_hash,
-            "signature": signature,
-        },
-    )
+    try:
+        with transaction.atomic():
+            Snapshot.objects.create(
+                workspace=workspace,
+                seq=seq,
+                epoch=epoch,
+                device_id=device_id,
+                size=size,
+                blob_hash=blob_hash,
+                signature=signature,
+            )
+    except IntegrityError:
+        # Another upload at the same seq came first.
+        if not Snapshot.objects.filter(
+            workspace=workspace, seq=seq, blob_hash=blob_hash
+        ).exists():
+            path.unlink(missing_ok=True)
+        raise ApiError(
+            409, "stale_snapshot", "The server has a newer snapshot."
+        ) from None
     for old in Snapshot.objects.filter(workspace=workspace).order_by("-seq")[
         KEEP_SNAPSHOTS:
     ]:
-        _snapshot_path(workspace.id, old.seq).unlink(missing_ok=True)
+        _snapshot_path(workspace.id, old.seq, old.blob_hash).unlink(missing_ok=True)
         old.delete()
     return {"seq": seq}
 
@@ -761,11 +801,11 @@ def snapshot_file(request, workspace_id, seq):
         workspace_id=workspace_id, user=request.user, active=True
     ).exists():
         raise Http404
-    path = _snapshot_path(workspace_id, seq)
-    if (
-        not Snapshot.objects.filter(workspace_id=workspace_id, seq=seq).exists()
-        or not path.exists()
-    ):
+    row = Snapshot.objects.filter(workspace_id=workspace_id, seq=seq).first()
+    if row is None:
+        raise Http404
+    path = _snapshot_path(workspace_id, seq, row.blob_hash)
+    if not path.exists():
         raise Http404
 
     async def chunks():

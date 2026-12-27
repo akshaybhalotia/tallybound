@@ -2,7 +2,15 @@
 // no server.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {chainOrder, logDifference} from '../src/engine.ts';
+import {
+  chainOrder,
+  digest,
+  digestNow,
+  keptAfter,
+  logDifference,
+  type LogCache,
+} from '../src/engine.ts';
+import {Workspace, type ServerEntry} from '../src/workspace.ts';
 import {openStorage, WORKSPACE_SCHEMA} from '../src/storage.ts';
 import * as wire from '../src/wire.ts';
 
@@ -66,4 +74,62 @@ test('the logs of two copies: the first seq that differs, or null (review A.2)',
   const other = copy(5, 1);
   other.exec("update control set signature = x'cc' where seq = 2");
   assert.equal(logDifference(copy(5, 1), other, 3), 2);
+});
+
+test('a pull that removes rows of one type keeps the kept results of the other types (review C.4.2)', async () => {
+  const storage = await openStorage(false);
+  const ws = new Workspace(
+    new Uint8Array(16),
+    storage.scratch(WORKSPACE_SCHEMA),
+    null
+  );
+  const rule = ws.typeVersion('rule');
+  const spend = ws.typeVersion('spend');
+  ws.forgetUnsent(['spend']);
+  assert.equal(ws.typeVersion('rule'), rule, 'other types keep their version');
+  assert.notEqual(ws.typeVersion('spend'), spend);
+  ws.forgetUnsent();
+  assert.notEqual(ws.typeVersion('rule'), rule, 'a rollback changes all');
+});
+
+test('the hash of a copy is the same with and without pauses, and sees each value (review C.4.3)', async () => {
+  const storage = await openStorage(false);
+  /**
+   * Make a copy with one field.
+   *
+   * @param value - The value of the field.
+   * @returns The copy.
+   */
+  const copy = (value: number) => {
+    const db = storage.scratch(WORKSPACE_SCHEMA);
+    db.exec({
+      sql: "insert into fields (entity_type, entity_id, field, value, seq, device_id) values ('spend', x'01', 'amount', ?, 1, x'02')",
+      bind: [new Uint8Array([value])],
+    });
+    return db;
+  };
+  const a = copy(1);
+  assert.equal(await digest(a), digestNow(a));
+  assert.equal(digestNow(a), digestNow(copy(1)));
+  assert.notEqual(digestNow(a), digestNow(copy(2)));
+});
+
+test('the check uses the pages of the log that it got before (review C.4.3)', () => {
+  const entries: ServerEntry[] = [1, 2, 3, 4].map(seq => ({
+    seq,
+    kind: 'control',
+    body: '',
+    signature: '',
+  }));
+  const log: LogCache = {entries, keys: []};
+  assert.deepEqual(
+    keptAfter(log, 1, 3).map(e => e.seq),
+    [2, 3]
+  );
+  assert.deepEqual(keptAfter(log, 4, 9), []);
+  assert.deepEqual(
+    keptAfter({entries: entries.slice(2), keys: []}, 0, 9),
+    [],
+    'not when the kept pages start later'
+  );
 });

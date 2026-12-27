@@ -1259,10 +1259,17 @@ export class Workspace {
     return list;
   }
 
-  /** Forget the kept list of unsent changes, because the outbox changed. */
-  forgetUnsent(): void {
+  /**
+   * Forget the kept list of unsent changes, because the outbox changed.
+   *
+   * @param types - The types of the rows that left the outbox. If not given,
+   *   all the types possibly changed (a rollback).
+   */
+  forgetUnsent(types?: Iterable<string>): void {
     this.unsentMemo = null;
-    this.bumpAll();
+    if (!types) this.bumpAll();
+    // Only the types of the rows that left change (review C.4.2).
+    else for (const t of new Set(types)) this.bump(t);
   }
 
   /**

@@ -214,6 +214,15 @@ class Snapshot(models.Model):
     signature = models.BinaryField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        """One snapshot for each seq of a workspace (review C.4.6)."""
+
+        constraints = (
+            models.UniqueConstraint(
+                fields=["workspace", "seq"], name="one_snapshot_per_seq"
+            ),
+        )
+
     def __str__(self) -> str:
         """Give the ``seq`` and the workspace."""
         return f"Snapshot at seq {self.seq} of workspace {self.workspace_id}"
