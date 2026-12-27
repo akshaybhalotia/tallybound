@@ -25,7 +25,7 @@ const namesOf = (read: (x: wire.Fields) => object): string[] => {
     new Proxy(
       {},
       {
-        get: (_t, k) => {
+        get: (target, k) => {
           if (typeof k === 'string') names.push(k);
           return undefined;
         },
