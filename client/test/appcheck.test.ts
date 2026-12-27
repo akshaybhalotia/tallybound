@@ -2,7 +2,7 @@
 // script, and the list of releases.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {checkScript, lookup} from '../src/appcheck.ts';
+import {checkScript, compareVersions, lookup} from '../src/appcheck.ts';
 import {sha256hex} from '../src/integrity.ts';
 
 const SW = new TextEncoder().encode(
@@ -126,4 +126,24 @@ test("not a release, couldn't check, and off", async () => {
     'a build with no list'
   );
   assert.equal(off.asked.length, 0, 'off asks nobody');
+});
+
+/**
+ * Check that one version is older than another, both ways.
+ *
+ * @param a - The older version.
+ * @param b - The newer version.
+ */
+const lt = (a: string, b: string) => {
+  assert.ok(compareVersions(a, b) < 0, `${a} < ${b}`);
+  assert.ok(compareVersions(b, a) > 0, `${b} > ${a}`);
+};
+
+test('versions in order: numbers, then a pre-release before its release (review A.9)', () => {
+  lt('0.1.0', '0.1.1');
+  lt('v0.9.9', '0.10.0');
+  lt('1.4.0-rc.1', '1.4.0');
+  lt('1.4.0-rc.1', 'v1.4.0-rc.2');
+  assert.equal(compareVersions('v1.2.3', '1.2.3'), 0);
+  assert.ok(Number.isNaN(compareVersions('dev', '1.0.0')));
 });

@@ -17,7 +17,7 @@ import {applyAppearance, passwordSheet} from './screens/settings.ts';
 import {lockedScreen, watchLock} from './screens/lock.ts';
 import {keepRegistered} from './push.ts';
 import type {Check} from '../appcheck.ts';
-import {checkWorker} from './updates.ts';
+import {checkWorker, thisVersion} from './updates.ts';
 import * as readers from '../check.ts';
 
 /** A workspace, as the engine lists it. */
@@ -250,6 +250,8 @@ export class App extends LitElement {
         });
       }
     };
+    // Keep the release that runs, to find an older update (review A.9, 11a).
+    if (navigator.serviceWorker.controller) void thisVersion();
     // The app also checks the first installation, when it starts to run.
     if (!navigator.serviceWorker.controller)
       void navigator.serviceWorker.ready.then(

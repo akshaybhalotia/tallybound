@@ -9,6 +9,9 @@ import * as f from './formats.ts';
 import {Api, ApiError, type Json} from './api.ts';
 import {
   DEVICE_SCHEMA,
+  ForeignFile,
+  SNAPSHOT_AFTER,
+  SNAPSHOT_CHECKS,
   WORKSPACE_SCHEMA,
   type Db,
   type Storage,
@@ -62,6 +65,7 @@ import {
   debtText,
   modelText,
   paidFromText,
+  serverLogText,
   snapshotText,
 } from './alerts.ts';
 import {allSquare, netDebts} from './debts.ts';
@@ -3270,6 +3274,9 @@ export class Engine {
    * @throws Malformed if a column has an incorrect type.
    */
   private async open(hex: string): Promise<Workspace> {
+    // Wait while the copy is replaced, so that no second copy opens
+    // (review C.3.5).
+    await this.replacing.get(hex);
     let ws = this.workspaces.get(hex);
     if (ws) return ws;
     const row = this.db.selectObject('select * from workspaces where id = ?', [
@@ -3367,11 +3374,21 @@ export class Engine {
     const me = this.me();
     const id = f.newId();
     const key = f.random(32);
-    await this.post('workspaces', {
-      id: uuid(id),
-      entries: this.newWorkspaceEntries(me, id, 'household', key),
-      wrapped_keys: [wrapKey(0, me.userId, key, me.exchangePk)],
-    });
+    try {
+      await this.post('workspaces', {
+        id: uuid(id),
+        entries: this.newWorkspaceEntries(me, id, 'household', key),
+        wrapped_keys: [wrapKey(0, me.userId, key, me.exchangePk)],
+      });
+    } catch (e) {
+      // No response in time: the server can have made it (review A.13).
+      if (!(e instanceof ApiError && e.unknown)) throw e;
+      const listed = await this.get('me').then(
+        r => readMe(r).workspaces.some(w => w.id === uuid(id)),
+        () => false
+      );
+      if (!listed) throw e;
+    }
     const hex = wire.hex(id);
     await this.addWorkspace(id, 'household', true, null);
     await this.write(hex, 'workspace', id, 'create', {name}, false);
@@ -3535,6 +3552,62 @@ export class Engine {
     this.storage.drop(`ws-${hex}`);
   }
 
+  // The copies that are being replaced now, by workspace.
+  private replacing = new Map<string, Promise<void>>();
+  /**
+   * Replace the copy of a workspace on this device with the bytes of a file
+   * that this device made. This is the one place that does it (review C.1.2).
+   *
+   * The caller holds the lock of the workspace (`sync` or `exclusive`).
+   * The kept results of the old copy do not match the new copy, because each
+   * opened copy gets new versions (review C.1.1).
+   *
+   * @param hex - The hex of the workspace.
+   * @param saved - True to keep the copy in the private file system.
+   * @param bytes - The bytes of the file.
+   */
+  private async replaceCopy(
+    hex: string,
+    saved: boolean,
+    bytes: Bytes
+  ): Promise<void> {
+    const done = (async () => {
+      this.workspaces.delete(hex);
+      await this.storage.restore(`ws-${hex}`, saved, bytes, WORKSPACE_SCHEMA);
+    })();
+    this.replacing.set(
+      hex,
+      done.catch(() => {})
+    );
+    try {
+      await done;
+    } finally {
+      this.replacing.delete(hex);
+    }
+  }
+
+  /**
+   * Run a job after the jobs of a key that run or wait now, never together
+   * with them. `coalesce` can merge a job with a job that waits. This does not.
+   *
+   * @param key - The key, for example the hex of a workspace.
+   * @param run - The job.
+   * @returns The result of the job.
+   */
+  private exclusive<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const next = (this.running.get(key) ?? Promise.resolve())
+      .catch(() => {})
+      .then(run);
+    this.running.set(
+      key,
+      next.then(
+        () => {},
+        () => {}
+      )
+    );
+    return next;
+  }
+
   /**
    * Remove a workspace and all its data from this device.
    *
@@ -3551,6 +3624,7 @@ export class Engine {
       'attention',
       'notifications',
       'snapshot_notes',
+      'alerts_waiting',
     ])
       this.db.exec({
         sql: `delete from ${t} where ${t === 'workspaces' ? 'id' : 'workspace_id'} = ?`,
@@ -3907,7 +3981,9 @@ export class Engine {
    * @returns Its text, or null if it does not pass the checks.
    * @throws Malformed if a field of the alert has the wrong type.
    */
-  openAlert(sealed: string): {title: string; body: string} | null {
+  async openAlert(
+    sealed: string
+  ): Promise<{title: string; body: string} | null> {
     const a = this.account;
     if (!a?.notify_sk) return null;
     const x = f.openAlert(wire.b64d(sealed), a.notify_sk, a.user_id, (u, w) => {
@@ -3919,12 +3995,13 @@ export class Engine {
     });
     const ws = x && this.workspaces.get(wire.hex(x.workspace));
     if (!x || !ws) return null;
-    // Show each alert one time.
-    // A replay in its 2 days gets nothing (review A.15).
-    const hash = sodium.crypto_generichash(32, wire.b64d(sealed), null);
+    // Show each alert one time. A replay gets nothing while the alert is
+    // valid: 2 days, plus the hour that its time can be ahead (review A.15,
+    // C.2.3).
+    const hash = wire.blake2b(wire.b64d(sealed));
     this.db.exec({
       sql: 'delete from seen_alerts where at < ?',
-      bind: [Date.now() - 2 * 86_400_000],
+      bind: [Date.now() - f.ALERT_MAX_AGE - f.ALERT_AHEAD],
     });
     if (this.db.selectValue('select 1 from seen_alerts where hash = ?', [hash]))
       return null;
@@ -3949,27 +4026,47 @@ export class Engine {
       };
     }
     if (x.type === 'snapshot') {
-      // A snapshot that did not pass the check on the device of another member
-      // (Q4 b).
+      // Only from a member who can write, as only they check (review A.4).
+      const from = wire.hex(x.from);
+      if (!rules.writes(ws.state, from)) return null;
       const [seqText, madeText, kind] = x.action.split(':');
-      const [seq, madeAt, differed] = [
-        Number(seqText),
-        Number(madeText),
-        kind === 'differed',
-      ]; // A check found that it did not match (13b).
+      const [seq, madeAt] = [Number(seqText), Number(madeText)];
+      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'Tallybound';
+      if (kind === 'log') {
+        // The server's log differs from the log that the sender checked
+        // (review A.2, 10a).
+        this.notify(
+          `server-log:${ws.hex}:${seq}:${from}`,
+          'server-log',
+          ws.id,
+          Date.now(),
+          {by: from, seq}
+        );
+        return {
+          title: name,
+          body: serverLogText(
+            name,
+            alertName(ws.entity('profile', x.from)?.fields.name)
+          ),
+        };
+      }
+      // A snapshot that did not pass the check on the device of another member
+      // (Q4 b), or that a check found different (13b). The device names it only
+      // when the server lists that snapshot (review A.4).
+      const differed = kind === 'differed';
       const device = wire.hex(x.entity);
+      if (!(await this.snapshotListed(ws, seq, device))) return null;
       this.notify(
         `snapshot-bad:${ws.hex}:${seq}${differed ? ':differed' : ''}`,
         'snapshot-bad',
         ws.id,
         Date.now(),
-        {by: wire.hex(x.from), device, seq, madeAt: madeAt || null, differed}
+        {by: from, device, seq, madeAt: madeAt || null, differed}
       );
       const owner = ws.state.devices.get(device)?.userId;
       const maker = owner
         ? `${alertName(ws.entity('profile', wire.fromHex(owner))?.fields.name)}'s device`
         : null;
-      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'Tallybound';
       return {
         title: name,
         body: snapshotText(
@@ -4424,16 +4521,19 @@ export class Engine {
         'profile',
         'emi',
       ]); // An EMI that a person records by hand makes its date.
-      if (this.toppedUp.get(`rules:${hex}`) !== rulesKey) {
-        await this.topUpRules(ws);
+      // The key is kept only when the top-up was complete (review N3).
+      if (
+        this.toppedUp.get(`rules:${hex}`) !== rulesKey &&
+        (await this.topUpRules(ws))
+      )
         this.toppedUp.set(`rules:${hex}`, rulesKey);
-      }
       const ps = this.personalHex();
       const remindersKey = `${of(['rule', 'due', 'account', 'export', 'workspace', ...ENTRY_TYPES])}|${ps ? (await this.open(ps)).version : ''}|${JSON.stringify(await this.reminderPrefs())}`;
-      if (this.toppedUp.get(`reminders:${hex}`) !== remindersKey) {
-        await this.topUpReminders(ws);
+      if (
+        this.toppedUp.get(`reminders:${hex}`) !== remindersKey &&
+        (await this.topUpReminders(ws))
+      )
         this.toppedUp.set(`reminders:${hex}`, remindersKey);
-      }
     });
   }
 
@@ -4562,12 +4662,7 @@ export class Engine {
     // (protocol.md, Control entries).
     // If a key replacement revoked the certificate, sign it again with the new
     // key, after this device has the key (review B.1.2).
-    const cert = ws.state.devices.get(wire.hex(me.deviceId));
-    if (!cert || cert.replaced)
-      await this.postControl(ws, () => ({
-        type: 'device',
-        fields: this.deviceEntryFields(),
-      }));
+    await this.ensureCert(ws);
     if (this.needsProfile.delete(hex) && !ws.entity('profile', me.userId))
       await this.write(
         hex,
@@ -4787,11 +4882,28 @@ export class Engine {
           [ws.id, SEND_MAX]
         )
         .map(readPending);
-      if (!items.length) return;
+      if (!items.length) return this.sendWaitingAlerts(ws);
       let seq = ws.lastDeviceSeq(me.deviceId);
       const entries = items.map(p => ws.change(me, p, ++seq));
       const alerts =
         ws.state.kind === 'household' ? this.alertsFor(ws, items) : [];
+      // Keep the alerts with the batch until the log holds it (review A.13).
+      if (alerts.length)
+        this.db.exec({
+          sql: 'insert or replace into alerts_waiting (workspace_id, change_id, data) values (?, ?, ?)',
+          bind: [
+            ws.id,
+            items[0].change_id,
+            JSON.stringify(
+              alerts.map(a => ({
+                to: wire.hex(a.to),
+                ...a.what,
+                workspace: wire.hex(a.what.workspace),
+                entity: wire.hex(a.what.entity),
+              }))
+            ),
+          ],
+        });
       try {
         await this.post(`workspaces/${uuid(ws.id)}/log`, {entries});
       } catch (e) {
@@ -4815,6 +4927,9 @@ export class Engine {
               this.workspaceStatus(ws.hex) !== 'ok'
             )
               return;
+            // Another device replaced the keys, which revoked this device's
+            // certificate. Sign it again before the retry (review B.1.5).
+            if (reason === 'device_not_current') await this.ensureCert(ws);
             continue;
           }
           const refused = {
@@ -4844,7 +4959,7 @@ export class Engine {
       // log holds it. Thus a pull that fails does not lose a change.
       await this.pull(ws);
       pulled = false;
-      await this.sendAlerts(ws, alerts);
+      await this.sendWaitingAlerts(ws);
       if (items.length < SEND_MAX) return;
       // A pull that stopped does not read the batch. If the engine sent the
       // next batch, its device_seq would be incorrect, and the server would
@@ -4857,6 +4972,69 @@ export class Engine {
         ])
       )
         return;
+    }
+  }
+
+  /**
+   * Put the certificate of this device in the log, if the log has none or a
+   * key replacement revoked it (review B.1.2, B.1.5).
+   *
+   * @param ws - The workspace.
+   * @throws ApiError if the request fails.
+   * @throws Error if the rules refuse the entry.
+   */
+  private async ensureCert(ws: Workspace): Promise<void> {
+    const cert = ws.state.devices.get(wire.hex(this.me().deviceId));
+    if (!cert || cert.replaced)
+      await this.postControl(ws, () => ({
+        type: 'device',
+        fields: this.deviceEntryFields(),
+      }));
+  }
+
+  /**
+   * Send the alerts of each batch that the log now holds.
+   *
+   * The alerts of a batch that is still in the outbox wait. The alerts of a
+   * batch that the log does not hold and the outbox does not have go, because
+   * the server refused that batch. Alerts that do not go wait for the next
+   * sync (review B.1.6).
+   *
+   * @param ws - The workspace.
+   * @throws Malformed if a column has an incorrect type.
+   */
+  private async sendWaitingAlerts(ws: Workspace): Promise<void> {
+    for (const r of this.db.selectObjects(
+      'select change_id, data from alerts_waiting where workspace_id = ?',
+      [ws.id]
+    )) {
+      const change = readers.bytes(r.change_id, 'change_id');
+      if (
+        this.db.selectValue('select 1 from outbox where change_id = ?', [
+          change,
+        ])
+      )
+        continue;
+      const held = !!ws.db.selectValue(
+        "select 1 from changes where change_id = ? and verdict = 'accept'",
+        [change]
+      );
+      const alerts = readers
+        .listOf(JSON.parse(readers.str(r.data, 'data')), readers.rec, 'data')
+        .map(a => ({
+          to: wire.fromHex(readers.str(a.to, 'to')),
+          what: {
+            workspace: wire.fromHex(readers.str(a.workspace, 'workspace')),
+            type: readers.str(a.type, 'type'),
+            action: readers.str(a.action, 'action'),
+            entity: wire.fromHex(readers.str(a.entity, 'entity')),
+          },
+        }));
+      if (held && !(await this.sendAlerts(ws, alerts))) continue;
+      this.db.exec({
+        sql: 'delete from alerts_waiting where workspace_id = ? and change_id = ?',
+        bind: [ws.id, change],
+      });
     }
   }
 
@@ -4919,13 +5097,14 @@ export class Engine {
         shown = Date.now();
         this.emit({type: 'workspace', id: ws.hex});
       };
-      const file = await this.fetchSnapshot(ws, latest, seen, progress);
-      this.workspaces.delete(ws.hex);
-      await this.storage.restore(
-        `ws-${ws.hex}`,
-        !!row.saved,
-        file,
-        WORKSPACE_SCHEMA
+      const fetched = await this.fetchSnapshot(ws, latest, seen, progress);
+      const file = this.storage.bytesOf(fetched.db);
+      fetched.db.close();
+      // A viewer keeps no copy on disk, whatever the server says (review A.10).
+      await this.replaceCopy(
+        ws.hex,
+        !!row.saved && rules.writes(fetched.now, this.userHex),
+        file
       );
       // This device makes its own first snapshot one week from now, as if it
       // made this snapshot (12b).
@@ -4943,10 +5122,7 @@ export class Engine {
       return await this.open(ws.hex);
     } catch (e) {
       if (e instanceof snap.NotUsed) {
-        if (!e.quiet)
-          this.snapshotNote(ws, 'bad', latest, seen.maker ?? null, {
-            why: e.message,
-          });
+        if (!e.quiet) this.badSnapshot(ws, latest, seen.maker ?? null, e);
         return ws;
       }
       if (
@@ -4979,17 +5155,52 @@ export class Engine {
   }
 
   /**
+   * Tell if the server keeps a snapshot at a seq, made by a device.
+   *
+   * The service worker waits 5 seconds for the text of an alert. Thus the
+   * request has 3 seconds.
+   *
+   * @param ws - The workspace.
+   * @param seq - The seq of the snapshot.
+   * @param device - The hex of the device that made it.
+   * @returns True if the server lists it. False if not, or if no response came.
+   */
+  private async snapshotListed(
+    ws: Workspace,
+    seq: number,
+    device: string
+  ): Promise<boolean> {
+    const listed = this.get(`workspaces/${uuid(ws.id)}/snapshots`).then(
+      r =>
+        (Array.isArray(r.kept) ? r.kept : []).some(
+          k =>
+            readers.isRec(k) &&
+            k.seq === seq &&
+            typeof k.device_id === 'string' &&
+            snapshotDevice({device_id: k.device_id}) === device
+        ),
+      () => false
+    );
+    return Promise.race([
+      listed,
+      new Promise<boolean>(r => setTimeout(() => r(false), 3000)),
+    ]);
+  }
+
+  /**
    * Download the file of the latest snapshot, and check it.
    *
    * The engine checks the file against the control entries before and after
-   * the download (5a). When the maker passes its check, the engine sets
-   * `seen.maker`, for the note.
+   * the download (5a). It sets `seen.maker` only when the signature of the
+   * maker passes. Before that, the server alone can be the cause (review
+   * A.3). The file goes into a new database, never as it came (review A.1).
    *
    * @param ws - The workspace.
    * @param latest - The latest snapshot, as the server tells it.
-   * @param seen - Gets the maker when the maker passes its check.
+   * @param seen - Gets the maker when the signature of the maker passes.
    * @param progress - Gets the number of bytes that the device has.
-   * @returns The opened file.
+   * @returns The new database, in memory, and the state now. The caller
+   *   closes the database.
    * @throws NotUsed if the snapshot fails a check.
    * @throws ApiError if a request fails.
    * @throws Malformed if a column has an incorrect type.
@@ -4999,13 +5210,25 @@ export class Engine {
     latest: snap.Latest,
     seen: {maker?: snap.Maker},
     progress: (got: number) => void = () => {}
-  ): Promise<Bytes> {
+  ): Promise<{db: Db; now: rules.State}> {
     const createHash =
       readers.opt(readers.bytes)(
         this.db.selectValue('select create_hash from workspaces where id = ?', [
           ws.id,
         ])
       ) ?? null;
+    // This device found this file bad before. Do not get it again (review A.7).
+    const before = this.db.selectValue(
+      "select data from snapshot_notes where workspace_id = ? and seq = ? and kind = 'bad'",
+      [ws.id, latest.seq]
+    );
+    if (
+      typeof before === 'string' &&
+      readers.rec(JSON.parse(before), 'data').hash === latest.hash
+    )
+      throw new snap.NotUsed('this device found it bad before', true);
+    if (latest.size > snap.MAX_BYTES)
+      throw new snap.NotUsed('it is larger than the limit of the server');
     const {control, keys} = await this.controlEntries(ws);
     const {at, now} = snap.controlStates(
       control,
@@ -5013,7 +5236,7 @@ export class Engine {
       createHash,
       latest.seq
     );
-    const made = (seen.maker = snap.checkMaker(latest, at, now));
+    const made = snap.checkMaker(latest, at, now);
     const sealedKey = keys.get(latest.epoch);
     if (!sealedKey)
       throw new snap.NotUsed('this member has no key for it', true);
@@ -5025,16 +5248,70 @@ export class Engine {
       this.me()
     );
     progress(0);
-    const sealed = await this.call(() =>
-      this.api.download(
-        `workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`,
-        progress
-      )
-    );
+    let sealed: Bytes;
+    try {
+      sealed = await this.call(() =>
+        this.api.download(
+          `workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`,
+          progress,
+          latest.size
+        )
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'too_large')
+        throw new snap.NotUsed('it is larger than the server said');
+      throw e;
+    }
     snap.checkSigned(sealed, latest, ws.id, made.signPk);
+    seen.maker = made;
     const file = snap.open(sealed, key, ws.id, latest.seq, latest.epoch);
-    snap.checkFile(this.readSnapshot(file), latest.seq, control, ws.id, now);
-    return file;
+    let db: Db;
+    try {
+      db = this.storage.adopt(
+        file,
+        WORKSPACE_SCHEMA,
+        SNAPSHOT_CHECKS,
+        SNAPSHOT_AFTER
+      );
+    } catch (e) {
+      if (e instanceof ForeignFile) throw new snap.NotUsed(e.message, e.quiet);
+      throw e;
+    }
+    try {
+      snap.checkFile(this.readSnapshot(db), latest.seq, control, ws.id, now);
+    } catch (e) {
+      db.close();
+      throw e;
+    }
+    return {db, now};
+  }
+
+  /**
+   * Keep a note about a snapshot that did not pass its checks.
+   *
+   * If the maker is not known, the signature did not pass. Then the server
+   * alone can be the cause: the note names no member, and no other earner
+   * gets a notification (review A.3).
+   *
+   * @param ws - The workspace.
+   * @param latest - The snapshot, as the server tells it.
+   * @param maker - The maker, if its signature passed.
+   * @param e - The cause.
+   */
+  private badSnapshot(
+    ws: Workspace,
+    latest: snap.Latest,
+    maker: snap.Maker | null,
+    e: snap.NotUsed
+  ): void {
+    this.snapshotNote(
+      ws,
+      'bad',
+      latest,
+      maker,
+      {why: e.message, hash: latest.hash},
+      maker ? '' : NO_DEVICE
+    );
   }
 
   /**
@@ -5058,7 +5335,7 @@ export class Engine {
     kind: 'bad' | 'differed',
     latest: {seq: number; made_at?: number; device_id?: string},
     maker: {userId: string; name: string} | null,
-    more: {why?: string; replaced?: boolean; mine?: boolean},
+    more: {why?: string; replaced?: boolean; mine?: boolean; hash?: string},
     device = ''
   ): void {
     const data = {
@@ -5068,9 +5345,17 @@ export class Engine {
       name: maker?.name ?? null,
       madeAt: latest.made_at ?? null,
     };
+    // With no device, there is no person to tell.
     this.db.exec({
-      sql: 'insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, ?, ?, ?)',
-      bind: [ws.id, latest.seq, kind, JSON.stringify(data), Date.now()],
+      sql: 'insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, ?, ?, ?, ?, ?)',
+      bind: [
+        ws.id,
+        latest.seq,
+        kind,
+        JSON.stringify(data),
+        Date.now(),
+        data.device === NO_DEVICE ? 1 : 0,
+      ],
     });
     if (kind === 'differed') this.emit({type: 'workspace', id: ws.hex});
   }
@@ -5119,51 +5404,29 @@ export class Engine {
   }
 
   /**
-   * Read from the opened file the data that `checkFile` uses.
+   * Read from the copy of a snapshot the data that `checkFile` uses.
    *
-   * The engine stops the read of a file from a newer app.
-   *
-   * @param file - The opened file of the snapshot.
+   * @param db - The new database with the data of the snapshot.
    * @returns The data for `checkFile`.
-   * @throws NotUsed if the file is not a saved copy, or if a newer version of
-   *   the app made it.
+   * @throws Malformed if a column has an incorrect type.
    */
-  private readSnapshot(file: Bytes): Parameters<typeof snap.checkFile>[0] {
-    let db: Db;
-    try {
-      db = this.storage.openBytes(file);
-    } catch {
-      throw new snap.NotUsed('the file inside is not a saved copy');
-    }
-    try {
-      const version = Number(db.selectValue('pragma user_version'));
-      if (version > WORKSPACE_SCHEMA.length)
-        throw new snap.NotUsed('a newer version of the app made it', true);
-      return {
-        ok: db.selectValue('pragma quick_check') === 'ok',
-        appliedSeq: Number(
-          db.selectValue("select v from meta where k = 'applied_seq'") ?? 0
-        ),
-        control: db
-          .selectObjects(
-            'select seq, body, signature from control order by seq'
-          )
-          .map(r => ({
-            seq: readers.num(r.seq, 'seq'),
-            body: readers.bytes(r.body, 'body'),
-            signature: readers.bytes(r.signature, 'signature'),
-          })),
-        keys: db.selectObjects('select epoch, key from keys').map(r => ({
-          epoch: readers.num(r.epoch, 'epoch'),
-          key: readers.bytes(r.key, 'key'),
+  private readSnapshot(db: Db): Parameters<typeof snap.checkFile>[0] {
+    return {
+      appliedSeq: Number(
+        db.selectValue("select v from meta where k = 'applied_seq'") ?? 0
+      ),
+      control: db
+        .selectObjects('select seq, body, signature from control order by seq')
+        .map(r => ({
+          seq: readers.num(r.seq, 'seq'),
+          body: readers.bytes(r.body, 'body'),
+          signature: readers.bytes(r.signature, 'signature'),
         })),
-      };
-    } catch (e) {
-      if (e instanceof snap.NotUsed) throw e;
-      throw new snap.NotUsed('the file inside is not a saved copy');
-    } finally {
-      db.close();
-    }
+      keys: db.selectObjects('select epoch, key from keys').map(r => ({
+        epoch: readers.num(r.epoch, 'epoch'),
+        key: readers.bytes(r.key, 'key'),
+      })),
+    };
   }
 
   /**
@@ -5188,7 +5451,8 @@ export class Engine {
 
   /**
    * Tell each other earner immediately about each snapshot that this device
-   * found wrong (Q4 b, 13b).
+   * found wrong (Q4 b, 13b), and about a log of the server that differs from
+   * the log that this device checked (review A.2, 10a).
    *
    * If the notification does not go, the engine tries again until it goes.
    *
@@ -5197,7 +5461,7 @@ export class Engine {
    */
   private async tellSnapshotFaults(ws: Workspace): Promise<void> {
     for (const r of this.db.selectObjects(
-      "select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0",
+      "select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed', 'log') and told = 0",
       [ws.id]
     )) {
       const d = readSnapNote(JSON.parse(readers.str(r.data)));
@@ -5265,8 +5529,15 @@ export class Engine {
   /**
    * Run the check of a workspace (see `checkWorkspace`).
    *
+   * First the engine compares the log of the server with the log that this
+   * device checked. If they differ, the server changed the log: the engine
+   * keeps this copy, blames no member, and tells the other earners (review
+   * A.2, 3b). Only when the logs agree does a different state replace the
+   * copy or name a snapshot.
+   *
    * @param hex - The hex of the workspace.
-   * @throws Error if this user is not an earner or a spender.
+   * @throws Error if this user is not an earner or a spender, or if the
+   *   server stops the log before its end.
    * @throws Malformed if a column has an incorrect type.
    */
   private async runCheck(hex: string): Promise<void> {
@@ -5277,8 +5548,11 @@ export class Engine {
     const c = {done: 0, total: ws.appliedSeq, stop: false};
     this.checks.set(hex, c);
     this.emit({type: 'workspace', id: hex});
+    // The check owns these copies and closes them (review C.1.3).
+    let rebuilt: Workspace | null = null;
+    let theirs: Workspace | null = null;
     try {
-      const rebuilt = await this.replayInto(
+      rebuilt = await this.replayInto(
         this.storage.scratch(WORKSPACE_SCHEMA),
         ws,
         () => ws.appliedSeq,
@@ -5290,30 +5564,22 @@ export class Engine {
       );
       if (!rebuilt) return; // stopped
       const latest = await this.latestSnapshot(ws);
-      let theirs: Workspace | null = null;
       const seen: {maker?: snap.Maker} = {};
+      let bad: snap.NotUsed | null = null;
       if (latest && latest.seq <= rebuilt.appliedSeq) {
         try {
           const at = rebuilt.appliedSeq;
+          const fetched = await this.fetchSnapshot(ws, latest, seen);
           theirs = await this.replayInto(
-            this.storage.scratch(
-              WORKSPACE_SCHEMA,
-              await this.fetchSnapshot(ws, latest, seen)
-            ),
+            fetched.db,
             ws,
             () => at,
             () => {}
           );
-          if (!theirs) {
-            rebuilt.db.close(); // stopped
-            return;
-          }
+          if (!theirs) return; // stopped
         } catch (e) {
           if (!(e instanceof snap.NotUsed)) throw e;
-          if (!e.quiet)
-            this.snapshotNote(ws, 'bad', latest, seen.maker ?? null, {
-              why: e.message,
-            });
+          if (!e.quiet) bad = e;
         }
       }
       // Compare the copies at the same seq. First compare the latest snapshot,
@@ -5324,6 +5590,7 @@ export class Engine {
         theirs.appliedSeq === rebuilt.appliedSeq &&
         digest(theirs.db) !== digest(rebuilt.db);
       theirs?.db.close();
+      theirs = null;
       while (rebuilt.appliedSeq < ws.appliedSeq)
         if (
           !(await this.replayInto(
@@ -5335,6 +5602,24 @@ export class Engine {
           ))
         )
           return;
+      const off = logDifference(ws.db, rebuilt.db, ws.appliedSeq);
+      if (off !== null) {
+        // The server's log is not the log that this device checked.
+        this.db.exec({
+          sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, 'log', ?, ?)",
+          bind: [
+            ws.id,
+            off,
+            JSON.stringify({device: wire.hex(this.me().deviceId)}),
+            Date.now(),
+          ],
+        });
+        this.setChecked(ws, 'log_differed');
+        this.latestKept.delete(hex);
+        await this.tellSnapshotFaults(ws);
+        return;
+      }
+      if (bad && latest) this.badSnapshot(ws, latest, seen.maker ?? null, bad);
       const mineDiffers = digest(ws.db) !== digest(rebuilt.db);
       const row = this.db.selectObject(
         'select saved, started_from, started_made_at, started_device from workspaces where id = ?',
@@ -5351,7 +5636,7 @@ export class Engine {
         // is one. If there is none, there is no person to tell.
         if (from && !(theirsDiffer && from === latest!.seq)) {
           const device =
-            readers.opt(readers.str)(row.started_device) ?? '00'.repeat(16);
+            readers.opt(readers.str)(row.started_device) ?? NO_DEVICE;
           const d = ws.state.devices.get(device);
           this.snapshotNote(
             ws,
@@ -5366,38 +5651,31 @@ export class Engine {
             device
           );
         } else if (!from) {
+          // A second difference shows again, also after a dismiss (review
+          // C.1.5).
           this.db.exec({
-            sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'differed', ?, ?, 1)",
+            sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'differed', ?, ?, 1)",
             bind: [
               ws.id,
-              JSON.stringify({mine: true, device: '00'.repeat(16)}),
+              JSON.stringify({mine: true, device: NO_DEVICE}),
               Date.now(),
             ],
           });
         }
         const bytes = this.storage.bytesOf(rebuilt.db);
         rebuilt.db.close();
-        this.workspaces.delete(hex);
-        await this.storage.restore(
-          `ws-${hex}`,
-          !!row.saved,
-          bytes,
-          WORKSPACE_SCHEMA
-        );
-        this.db.exec({
-          sql: 'update workspaces set started_from = null, started_made_at = null, started_device = null where id = ?',
-          bind: [ws.id],
+        rebuilt = null;
+        // No sync uses the old copy while it is replaced (review C.1.2).
+        await this.exclusive(hex, async () => {
+          await this.replaceCopy(hex, !!row.saved, bytes);
+          this.db.exec({
+            sql: 'update workspaces set started_from = null, started_made_at = null, started_device = null where id = ?',
+            bind: [ws.id],
+          });
         });
         await this.open(hex);
-      } else rebuilt.db.close();
-      this.db.exec({
-        sql: 'update workspaces set checked_at = ?, check_result = ? where id = ?',
-        bind: [
-          Date.now(),
-          mineDiffers || theirsDiffer ? 'differed' : 'matched',
-          ws.id,
-        ],
-      });
+      }
+      this.setChecked(ws, mineDiffers || theirsDiffer ? 'differed' : 'matched');
       // The sync gives the keys of this member to the rebuilt copy.
       if (mineDiffers) await this.sync(hex);
       // Make a new snapshot, so that new devices do not start from the
@@ -5406,23 +5684,42 @@ export class Engine {
       this.latestKept.delete(hex);
       await this.tellSnapshotFaults(await this.open(hex));
     } finally {
+      theirs?.db.close();
+      rebuilt?.db.close();
       this.checks.delete(hex);
       this.emit({type: 'workspace', id: hex});
     }
   }
 
   /**
+   * Record when a check ended, and its result.
+   *
+   * @param ws - The workspace.
+   * @param result - "matched", "differed" or "log_differed".
+   */
+  private setChecked(ws: Workspace, result: string): void {
+    this.db.exec({
+      sql: 'update workspaces set checked_at = ?, check_result = ? where id = ?',
+      bind: [Date.now(), result, ws.id],
+    });
+  }
+
+  /**
    * Apply the log to `db` up to `until()`, as a Workspace that is not the one
    * that this device uses.
    *
-   * @param db - A new copy, or the file of a snapshot.
+   * If the job stops, the function closes the copy.
+   *
+   * @param db - A new copy, or the copy of a snapshot.
    * @param ws - The workspace that this device uses.
    * @param until - Gives the last seq to apply.
    * @param progress - Gets the seq that the copy applied.
    * @param onto - A Workspace that the engine made before. If there is one,
    *   the engine continues with it.
    * @returns The Workspace, or null if the check stopped.
-   * @throws ApiError if a request fails.
+   * @throws Error if a page of the log brings no entry before `until()`
+   *   (review A.8). The function closes the copy first.
+   * @throws ApiError if a request fails. The function closes the copy first.
    * @throws Malformed if a column has an incorrect type.
    */
   private async replayInto(
@@ -5438,23 +5735,33 @@ export class Engine {
           ws.id,
         ])
       ) ?? null;
-    const copy = onto ?? new Workspace(ws.id, db, createHash);
-    const me = this.me();
-    while (copy.appliedSeq < until()) {
-      if (this.checks.get(ws.hex)?.stop) {
-        copy.db.close();
-        return null;
+    let copy: Workspace | null = null;
+    try {
+      copy = onto ?? new Workspace(ws.id, db, createHash);
+      const me = this.me();
+      while (copy.appliedSeq < until()) {
+        if (this.checks.get(ws.hex)?.stop) {
+          copy.db.close();
+          return null;
+        }
+        const page = readLogPage(
+          await this.get(
+            `workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`
+          )
+        );
+        copy.offerKeys(page.keys);
+        const entries = page.entries.filter(e => e.seq <= until());
+        // A page that makes no progress would repeat for ever.
+        if (!entries.length)
+          throw new Error('The server stopped the log before its end.');
+        copy.apply(entries, me);
+        progress(copy.appliedSeq);
       }
-      const page = readLogPage(
-        await this.get(`workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`)
-      );
-      copy.offerKeys(page.keys);
-      const entries = page.entries.filter(e => e.seq <= until());
-      if (!entries.length) break;
-      copy.apply(entries, me);
-      progress(copy.appliedSeq);
+      return copy;
+    } catch (e) {
+      db.close();
+      throw e;
     }
-    return copy;
   }
 
   /**
@@ -7614,6 +7921,20 @@ export class Engine {
               : {}),
           }),
     };
+    // A rule from before version 24 can lack the amount in the main currency,
+    // and the engine has no rate to make it (review B.1.3).
+    const posts = wire.fields(rule.entry);
+    const main = ws.record()?.currency;
+    if (
+      (old.kind === 'spend' || old.kind === 'refund') &&
+      posts.account instanceof Uint8Array &&
+      !posts.amount_main &&
+      main &&
+      this.accountCurrency(ws, posts.account) !== main
+    )
+      throw new Error(
+        'This one is in two currencies: stop it and add it again with the two amounts'
+      );
     if (!old.ends || readers.str(old.ends) > from)
       this.toOutbox(ws, 'rule', wire.fromHex(id), 'update', {ends: from});
     this.toOutbox(ws, 'rule', nid, 'create', rule);
@@ -7856,11 +8177,15 @@ export class Engine {
    * never delay the sync.
    *
    * @param ws - The workspace.
+   * @returns True if all the steps worked.
    * @throws ApiError if the session ended.
    * @throws Malformed if a field has an incorrect type.
    */
-  private async topUpRules(ws: Workspace): Promise<void> {
-    if (!this.online || !ws.entities('rule').length) return;
+  private async topUpRules(ws: Workspace): Promise<boolean> {
+    if (!this.online) return false;
+    if (!ws.entities('rule').length) return true;
+    // False when a step failed. Then the next sync runs it again (review N3).
+    let complete = true;
     const me = this.me();
     const now = Date.now();
     // Use UTC, so that devices in different time zones agree on the last day
@@ -7888,7 +8213,7 @@ export class Engine {
         release: readers.num(x.release_at, 'release_at'),
       }));
     } catch (e) {
-      if (e instanceof ApiError && !e.endsSession) return;
+      if (e instanceof ApiError && !e.endsSession) return false;
       throw e;
     }
     // Group the queue by item, so that there is no scan of the queue for each
@@ -7987,7 +8312,9 @@ export class Engine {
     if (stale.length) {
       await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
         change_ids: stale.map(uuid),
-      }).catch(() => {}); // their notifications go too
+      }).catch(() => {
+        complete = false;
+      }); // their notifications go too
     }
     for (let i = 0; i < fresh.length; i += 100) {
       const batch = fresh.slice(i, i + 100);
@@ -8001,7 +8328,10 @@ export class Engine {
       } catch (e) {
         // The queue is full (too_many_queued), or the server refused the
         // batch. The next sync tries again.
-        if (e instanceof ApiError && !e.endsSession) break;
+        if (e instanceof ApiError && !e.endsSession) {
+          complete = false;
+          break;
+        }
         throw e;
       }
       const failed: Bytes[] = [];
@@ -8026,6 +8356,7 @@ export class Engine {
           failed.push(x.p.change_id);
       }
       if (failed.length) {
+        complete = false;
         // Withdraw them, so that the next sync queues them again with their
         // notifications (review A.25).
         await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
@@ -8035,6 +8366,7 @@ export class Engine {
       }
     }
     if (wrote) await this.push(ws);
+    return complete;
   }
 
   /**
@@ -8572,16 +8904,18 @@ export class Engine {
    * goes into Notifications (8a). Failures here never delay the sync.
    *
    * @param ws - The workspace.
+   * @returns True if all the steps worked.
    * @throws ApiError if the session ended.
    * @throws Malformed if a column has an incorrect type.
    */
-  private async topUpReminders(ws: Workspace): Promise<void> {
-    if (!this.online) return;
+  private async topUpReminders(ws: Workspace): Promise<boolean> {
+    if (!this.online) return false;
+    let complete = true;
     const me = this.me();
     const cert = [...ws.state.devices.values()]
       .filter(d => d.userId === this.userHex && !d.revoked)
       .at(-1);
-    if (!cert) return;
+    if (!cert) return true;
     const now = Date.now();
     const ps = this.personalHex();
     const exportRemind = wire.fieldsList(
@@ -8656,6 +8990,7 @@ export class Engine {
       }
     } catch (e) {
       if (!(e instanceof ApiError) || e.endsSession) throw e;
+      complete = false;
     }
     for (const r of this.db.selectObjects(
       'select id, send_at, data from reminders_sent where workspace_id = ? and send_at <= ?',
@@ -8673,6 +9008,7 @@ export class Engine {
       sql: 'delete from reminders_sent where workspace_id = ? and send_at < ?',
       bind: [ws.id, now - 7 * 86_400_000],
     }); // the reminders that went a long time ago
+    return complete;
   }
 
   /**
@@ -13888,10 +14224,13 @@ export class Engine {
         num(h.amount_main, 'amount_main'),
         num(h.every, 'every'),
       ];
-      const inOwn =
-        h.currency === main
-          ? n
-          : Math.round((n * (amt || 1)) / (amtMain || amt || 1));
+      // With no rate, a head in another currency cannot be converted. Leave
+      // it out, and say so (review B.1.7).
+      if (h.currency !== main && !(amt && amtMain && amtMain > 0)) {
+        skipped.push(h.name);
+        continue;
+      }
+      const inOwn = h.currency === main ? n : Math.round((n * amt!) / amtMain!);
       const amount =
         h.kind === 'yearly'
           ? inOwn * 12
@@ -14054,13 +14393,20 @@ export class Engine {
         ahead,
         until
       );
-    const stopped = [...heads]
+    const byDate = [...heads]
       .filter(([, h]) => h.stop)
       .toSorted(([, a], [, b]) =>
         readers
           .str(wire.fields(a.stop).from)
           .localeCompare(readers.str(wire.fields(b.stop).from))
       );
+    // A head that gives to another stopped head comes first, whatever the
+    // dates, so that the taker reads what it got (review N2).
+    const stopped = chainOrder(byDate, h =>
+      wire
+        .fieldsList(wire.fields(h.stop).into ?? [])
+        .map(x => wire.hex(readers.bytes(x.head, 'head')))
+    );
     for (const [hid, h] of stopped) {
       const s = wire.fields(h.stop, 'stop');
       const at = readers.str(s.from);
@@ -15758,6 +16104,16 @@ export class Engine {
           await this.pull(ws);
           continue;
         }
+        // No response in time: the log can hold it. Then it is done (review A.13).
+        if (e instanceof ApiError && e.unknown) {
+          await this.pull(ws).catch(() => {});
+          if (
+            ws.db.selectValue('select 1 from control where body = ?', [
+              wire.b64d(entry.body),
+            ])
+          )
+            return;
+        }
         throw e;
       }
     }
@@ -16438,6 +16794,89 @@ const HISTORY_AMOUNTS = [
 ];
 // The devices of earners check each workspace one time each month (6b).
 const CHECK_EVERY_MS = 30 * 86_400_000;
+// The device in a note when no device is known.
+const NO_DEVICE = '00'.repeat(16);
+
+/**
+ * Order stopped heads so that each head comes before the heads that it gives
+ * to (review N2). Heads in a loop keep the order that they had.
+ *
+ * @param list - The heads, by the date of their stop.
+ * @param takers - Gives the hex of the heads that a head gives to.
+ * @returns The heads in the new order.
+ */
+export function chainOrder<T>(
+  list: Array<[string, T]>,
+  takers: (h: T) => string[]
+): Array<[string, T]> {
+  const left = new Map(list);
+  const out: Array<[string, T]> = [];
+  while (left.size) {
+    const taken = new Set([...left.values()].flatMap(takers));
+    const next = [...left].find(([id]) => !taken.has(id)) ?? [...left][0];
+    out.push(next);
+    left.delete(next[0]);
+  }
+  return out;
+}
+
+/**
+ * Compare two values from SQLite, as bytes or as other values.
+ *
+ * @param u - A value.
+ * @param v - The other value.
+ * @returns True if they are equal.
+ */
+const sameValue = (u: unknown, v: unknown): boolean =>
+  u instanceof Uint8Array && v instanceof Uint8Array
+    ? wire.equal(u, v)
+    : u === v;
+
+/**
+ * Find the first seq at which two copies hold different logs.
+ *
+ * The control entries must be the same. Each change must have the same seq,
+ * change ID and device, and the same hash of its entry when both copies have
+ * that hash (review A.2).
+ *
+ * @param a - A copy.
+ * @param b - The other copy.
+ * @param upTo - The last seq to compare.
+ * @returns The first seq that differs, or null if the logs agree.
+ */
+export function logDifference(a: Db, b: Db, upTo: number): number | null {
+  /**
+   * Read the log of a copy, in seq order.
+   *
+   * @param db - The copy.
+   * @returns A row for each entry.
+   */
+  const rows = (db: Db) =>
+    db.selectArrays(
+      `select seq, body, signature, null, 0 from control where seq <= ?1
+       union all select seq, change_id, device_id, entry_hash, 1 from changes where seq <= ?1
+       order by seq`,
+      [upTo]
+    );
+  const [x, y] = [rows(a), rows(b)];
+  const same = sameValue;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const [p, q] = [x[i], y[i]];
+    if (!p || !q) return Number((p ?? q)[0]);
+    // A change with no hash is a difference (review A.2).
+    const hashes =
+      p[4] === 0 || (p[3] instanceof Uint8Array && same(p[3], q[3]));
+    if (
+      !same(p[0], q[0]) ||
+      !same(p[1], q[1]) ||
+      !same(p[2], q[2]) ||
+      !same(p[4], q[4]) ||
+      !hashes
+    )
+      return Math.min(Number(p[0]), Number(q[0]));
+  }
+  return null;
+}
 
 /**
  * Calculate a hash of the contents of a database, read in order, to compare
@@ -16452,17 +16891,22 @@ const CHECK_EVERY_MS = 30 * 86_400_000;
 function digest(db: Db): string {
   const h = sodium.crypto_generichash_init(null, 32);
   const te = new TextEncoder();
-  const tables: Array<[string, string]> = [
-    ['control', 'seq'],
-    ['changes', 'seq'],
-    ['entities', 'entity_type, entity_id'],
-    ['fields', 'entity_type, entity_id, field'],
-    ['device_seqs', 'device_id'],
+  // The hash of each entry is left out: copies from before it have none.
+  const tables: Array<[string, string, string]> = [
+    ['control', '*', 'seq'],
+    [
+      'changes',
+      'seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time, verdict, server_fault',
+      'seq',
+    ],
+    ['entities', '*', 'entity_type, entity_id'],
+    ['fields', '*', 'entity_type, entity_id, field'],
+    ['device_seqs', '*', 'device_id'],
   ];
-  for (const [t, order] of tables) {
+  for (const [t, cols, order] of tables) {
     sodium.crypto_generichash_update(h, te.encode(`${t}\n`));
     db.exec({
-      sql: `select * from ${t} order by ${order}`,
+      sql: `select ${cols} from ${t} order by ${order}`,
       rowMode: 'array',
       callback: row => {
         sodium.crypto_generichash_update(

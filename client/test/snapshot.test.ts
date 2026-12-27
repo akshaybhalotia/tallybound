@@ -176,6 +176,38 @@ test('the maker must be a current device of a member who could write, at its seq
   );
 });
 
+test('the maker must also be a current device of a writer now, with the key of now (review A.6)', () => {
+  const sealed = snap.seal(file, key, ws, 600, 0);
+  const at = stateWith('earner');
+  const latest = latestFor(sealed, at.device, at.signer.privateKey);
+  /**
+   * Check that a state of now refuses the maker, and that the refusal is quiet.
+   *
+   * @param now - The state now.
+   * @param why - The pattern of the message.
+   * @returns Nothing.
+   */
+  const quiet = (now: rules.State, why: RegExp) =>
+    assert.throws(
+      () => snap.checkMaker(latest, at.s, now),
+      (e: unknown) =>
+        e instanceof snap.NotUsed && e.quiet && why.test(e.message)
+    );
+  const lost = structuredClone(at.s);
+  lost.devices.get(wire.hex(at.device))!.revoked = true;
+  quiet(lost, /current device now/);
+  const removed = structuredClone(at.s);
+  removed.members.get(at.user)!.active = false;
+  quiet(removed, /cannot write now/);
+  const viewer = structuredClone(at.s);
+  viewer.members.get(at.user)!.role = 'viewer';
+  quiet(viewer, /cannot write now/);
+  const rotated = structuredClone(at.s);
+  rotated.epoch = 1;
+  rotated.keyCommitments.set(1, new Uint8Array(32));
+  quiet(rotated, /old key/);
+});
+
 test("the signature is checked over the file as it came, not the server's word for its hash", () => {
   const sealed = snap.seal(file, key, ws, 600, 0);
   const {device, signer} = stateWith('earner');
@@ -217,16 +249,11 @@ test("the file's seq, control entries and keys must be the log's", () => {
   }));
   const {s} = stateWith('earner');
   const read = {
-    ok: true,
     appliedSeq: 600,
     control: control.slice(0, 2),
     keys: [{epoch: 0, key}],
   };
   snap.checkFile(read, 600, control, ws, s);
-  refused(
-    () => snap.checkFile({...read, ok: false}, 600, control, ws, s),
-    /damaged/
-  );
   refused(
     () => snap.checkFile({...read, appliedSeq: 599}, 600, control, ws, s),
     /up to 599/

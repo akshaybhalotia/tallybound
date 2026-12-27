@@ -4,7 +4,15 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App, Workspace} from '../app.ts';
 import {call, deviceWord, error, logo} from '../util.ts';
-import {differedLine, downloadLine, initial, wsName} from '../words.ts';
+import {
+  USE_UPDATE,
+  differedLine,
+  downloadLine,
+  initial,
+  KEEP_VERSION,
+  OLDER_UPDATE,
+  wsName,
+} from '../words.ts';
 import {settings} from './settings.ts';
 import {backupsPage, exportPage} from './backups.ts';
 import {approveScanned, devices} from './devices.ts';
@@ -28,6 +36,7 @@ import {repeating, rulePage} from './repeat.ts';
 import {NAME_MAX} from '../../content.ts';
 import {openPalette, paletteKey} from '../palette.ts';
 import * as readers from '../../check.ts';
+import {olderThanRan} from '../updates.ts';
 
 type Screen = {
   title: string;
@@ -406,6 +415,15 @@ function newHousehold(app: App): void {
 function updateNotice(app: App): TemplateResult {
   const c = app.updateCheck;
   const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Reload</button>`;
+  const newest = olderThanRan(c);
+  if (newest && c?.state === 'release') {
+    // An older release than one that ran here (review A.9, 11a).
+    return html`<div class="notice"><i></i><p>${OLDER_UPDATE(newest, c.version)}</p>
+      <button class="link" @click=${() => {
+        app.updateHidden = true;
+        app.requestUpdate();
+      }}>${KEEP_VERSION}</button><button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>${USE_UPDATE}</button></div>`;
+  }
   if (c?.state === 'not-release') {
     return html`<div class="notice"><i></i><p>This update is not a published Tallybound release. Possibly, a person changed it on the server.</p>
       <button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Use it anyway</button><button class="link" @click=${() => {

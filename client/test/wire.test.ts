@@ -5,6 +5,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import * as w from '../src/wire.ts';
 import * as readers from '../src/check.ts';
+import * as snap from '../src/snapshot.ts';
 
 const V = JSON.parse(
   readFileSync(
@@ -186,4 +187,29 @@ test('decode refuses anything but canonical CBOR', () => {
     assert.throws(() => w.decode(fromHex(h)), w.WireError, what);
   assert.throws(() => w.encode({a: 1.5}), w.WireError);
   assert.throws(() => w.encode({a: 2 ** 53}), w.WireError);
+});
+
+test('snapshot: signing input, associated data and the key of the file (review A.14, A.15)', () => {
+  const s = V.snapshot;
+  const ws = fromHex(s.workspace_id);
+  assert.equal(
+    hex(w.snapshotSigningInput(ws, s.seq, s.epoch, fromHex(s.blob_hash))),
+    s.signing_input
+  );
+  assert.equal(hex(snap.fileAd(ws, s.seq, s.epoch)), s.file_ad);
+  assert.equal(hex(snap.fileKey(fromHex(s.workspace_key))), s.file_key);
+});
+
+test('the bytes that a device signs at sign-in (review A.14)', () => {
+  const s = V.signin_device;
+  assert.equal(
+    hex(
+      w.signinDeviceSigningInput(
+        fromHex(s.challenge),
+        fromHex(s.device_id),
+        s.username
+      )
+    ),
+    s.signing_input
+  );
 });

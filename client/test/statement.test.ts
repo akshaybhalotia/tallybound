@@ -425,3 +425,20 @@ test('a two-column file with a trailing comma on each line still finds its heade
   assert.equal(t.rows.length, 2);
   assert.doesNotThrow(() => isTemplate(t.header));
 });
+
+test('a header with an empty last cell is the header, also when a later row fills that cell (review N5)', () => {
+  const t = findTable(
+    parseCsv('Date,Amount,\n01/01,100,\n02/01,50,Lunch\n03/01,20,\n')
+  )!;
+  assert.deepEqual(t.header, ['Date', 'Amount', '']);
+  assert.deepEqual(
+    t.rows.map(r => r.line),
+    [2, 3, 4]
+  );
+  const above = findTable(
+    parseCsv(
+      'Account name,Joint savings,,\nDate,Narration,Amount,Balance\n01/01,Rent,-100,900\n'
+    )
+  )!;
+  assert.equal(above.header[0], 'Date', 'a line of two words above stays out');
+});

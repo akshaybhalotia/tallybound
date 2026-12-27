@@ -628,3 +628,47 @@ test(
     for (const c of codes) assert.ok(w.worded.code(c), c);
   }
 );
+
+test("the server's log or file as the cause: no member is named (review A.2, A.3, 10a)", () => {
+  assert.equal(
+    w.snapshotLine({
+      kind: 'bad',
+      seq: 3120,
+      maker: null,
+      why: 'its signature does not match',
+    }),
+    "The server's saved copy up to change 3,120 did not pass the check: its signature does not match. This device replayed the log instead."
+  );
+  assert.equal(
+    w.snapshotLine({kind: 'log', seq: 3120, at: NOW}),
+    `The server's log was different from the log that this device checked, from change 3,120, on ${w.day(NOW)}. This device kept its copy, and told the other earners. No member is the cause.`
+  );
+  assert.equal(
+    w.checkResultWords('log_differed'),
+    "the server's log was different from the one that this device checked. This device kept its copy"
+  );
+  const n = w.noteRow({kind: 'server-log', byName: 'Partner', at: NOW}, 'Home');
+  assert.deepEqual(
+    [n.what, n.meta, n.path],
+    [
+      "Home: the server's log is different from the one that “Partner”'s device checked",
+      `On ${w.day(NOW)}. Open Tallybound to see it`,
+      '/settings/backups',
+    ]
+  );
+});
+
+test('the notice and the About warning for an earlier release (review A.9)', () => {
+  assert.equal(
+    w.OLDER_UPDATE('1.5.0', '1.4.0'),
+    'This update is an earlier version (1.5.0 → 1.4.0). An earlier version can have problems that a later version corrected. Speak to the person who operates your server about this update.'
+  );
+  assert.deepEqual(
+    [w.KEEP_VERSION, w.USE_UPDATE],
+    ['Keep this version', 'Use this update']
+  );
+  assert.match(
+    w.OLDER_RUNS('1.5.0', 'phone'),
+    /^This version is earlier than 1\.5\.0, which this phone used before\./
+  );
+});

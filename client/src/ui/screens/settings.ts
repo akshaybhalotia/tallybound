@@ -20,7 +20,7 @@ import {strength} from '../lazy.ts';
 import {makePasskey, passkeysWork} from '../passkey.ts';
 import {signOut} from './sheets.ts';
 import {type PushState, pushState, turnOff, turnOn} from '../push.ts';
-import {codeGroups, wsName} from '../words.ts';
+import {codeGroups, OLDER_RUNS, wsName} from '../words.ts';
 import {may} from './entries.ts';
 import {NAME_MAX} from '../../content.ts';
 import {
@@ -28,6 +28,7 @@ import {
   hasList,
   type Kept,
   lastWarned,
+  olderThanRan,
   setChecks,
   thisVersion,
 } from '../updates.ts';
@@ -368,9 +369,12 @@ function about(app: App): TemplateResult {
           ? 'Not checked: Tallybound could not get the list of releases'
           : 'Not checked';
   const warned = lastWarned();
+  // The warning stays until a release at or above the newest one runs.
+  const newest = olderThanRan(c);
   return html`<p class="day">About</p>
     <div class="group">
       <div class="kv"><span>This version</span><span class="dim">${k === undefined ? '…' : line}</span></div>
+      ${newest && c?.state === 'release' ? html`<div class="notice"><i></i><p>${OLDER_RUNS(newest, deviceWord())}</p></div>` : nothing}
       <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use Tallybound</a></div>
       ${
         hasList()

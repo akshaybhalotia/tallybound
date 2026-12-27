@@ -543,6 +543,19 @@ export type SnapshotProblem = {
 };
 
 /**
+ * Give the words for the result of the last check of a workspace, in Backups.
+ *
+ * @param result - "matched", "differed" or "log_differed".
+ * @returns The words.
+ */
+export function checkResultWords(result: string): string {
+  if (result === 'matched') return 'it was the same as the log';
+  if (result === 'log_differed')
+    return "the server's log was different from the one that this device checked. This device kept its copy";
+  return 'it was different from the log';
+}
+
+/**
  * Give the line for a problem with a snapshot, in the details on Status.
  *
  * The problem can be one of these:
@@ -554,6 +567,10 @@ export type SnapshotProblem = {
  * @returns The line.
  */
 export function snapshotLine(n: SnapshotProblem): string {
+  if (n.kind === 'log')
+    return `The server's log was different from the log that this device checked, from change ${(n.seq ?? 0).toLocaleString('en-GB')}, on ${day(n.at ?? 0)}. This device kept its copy, and told the other earners. No member is the cause.`;
+  if (n.kind === 'bad' && !n.maker)
+    return `The server's saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
   if (n.kind === 'differed')
     return n.seq
       ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} was different from the log when this device checked it on ${day(n.at ?? 0)}.`
@@ -740,6 +757,15 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
       return {
         what: `${household}'s saved copy ${n.differed ? 'was different from its log' : 'did not pass the check'}`,
         meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ''}. Your devices use the log`,
+        path: '/settings/backups',
+        label: 'Backups',
+      };
+    // The device of a different member found that the server changed the log
+    // (review A.2, 10a).
+    case 'server-log':
+      return {
+        what: `${household}: the server's log is different from the one that ${n.byName ? `“${n.byName}”` : 'a member'}'s device checked`,
+        meta: `On ${day(n.at ?? 0)}. Open Tallybound to see it`,
         path: '/settings/backups',
         label: 'Backups',
       };
@@ -1239,3 +1265,25 @@ export function entryTitle(e: EntryTitleIn): string {
     ? `To ${e.toName ?? 'an account'}`
     : `From ${e.fromName ?? 'an account'}`;
 }
+
+/**
+ * Give the notice for an update that is earlier than a release that ran
+ * (review A.9).
+ *
+ * @param newest - The newest release that ran on this device.
+ * @param version - The release of the update.
+ * @returns The notice.
+ */
+export const OLDER_UPDATE = (newest: string, version: string): string =>
+  `This update is an earlier version (${newest} → ${version}). An earlier version can have problems that a later version corrected. Speak to the person who operates your server about this update.`;
+export const KEEP_VERSION = 'Keep this version';
+export const USE_UPDATE = 'Use this update';
+/**
+ * Give the warning in About while an earlier release runs.
+ *
+ * @param newest - The newest release that ran on this device.
+ * @param device - The word for this device.
+ * @returns The warning.
+ */
+export const OLDER_RUNS = (newest: string, device: string): string =>
+  `This version is earlier than ${newest}, which this ${device} used before. An earlier version can have problems that a later version corrected. Speak to the person who operates your server about this version.`;

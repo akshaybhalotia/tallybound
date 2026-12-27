@@ -96,6 +96,8 @@ export function sealAlert(
 
 // An older alert is a replay, and the device refuses it (review A.7).
 export const ALERT_MAX_AGE = 2 * 86_400_000;
+// How far in the future the time of an alert can be.
+export const ALERT_AHEAD = 3_600_000;
 
 /**
  * Open a sealed alert.
@@ -145,7 +147,7 @@ export function openAlert(
     if (
       typeof at !== 'number' ||
       now - at > ALERT_MAX_AGE ||
-      at - now > 3_600_000
+      at - now > ALERT_AHEAD
     )
       return null;
     const pk = x.v === 1 ? identityPk(from, what.workspace) : null;
