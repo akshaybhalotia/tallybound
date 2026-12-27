@@ -18,6 +18,7 @@ import time
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 log = logging.getLogger(__name__)
 CHANNEL = "tallybound:user:{}"
@@ -37,7 +38,30 @@ def publish_after_commit(workspace_id, last_seq: int, user_ids):
     :param last_seq: The seq of the last entry in the workspace.
     :param user_ids: The members to tell.
     """
-    message = json.dumps({"w": str(workspace_id), "s": last_seq})
+    _publish({"w": str(workspace_id), "s": last_seq}, user_ids)
+
+
+def publish_join_after_commit(workspace_id, user_ids):
+    """Tell the devices of the earners that a join request waits, after the
+    transaction commits.
+
+    Thus, a device asks for the join requests only when one came (review
+    C.4).
+
+    :param workspace_id: The workspace.
+    :param user_ids: The earners to tell.
+    """
+    _publish({"w": str(workspace_id), "j": 1}, user_ids)
+
+
+def _publish(fields: dict, user_ids):
+    """Publish a message on the channel of each user, after the commit.
+
+    :param fields: The message.
+    :param user_ids: The users to tell.
+    """
+    message = json.dumps(fields)
+    user_ids = list(user_ids)
 
     def send():
         """Publish the message on the channel of each member.
@@ -76,6 +100,16 @@ def event(workspace_id, last_seq: int) -> bytes:
     return f"event: seq\ndata: {data}\n\n".encode()
 
 
+def join_event(workspace_id) -> bytes:
+    """Make one SSE frame that tells that a join request waits in a workspace.
+
+    :param workspace_id: The workspace.
+    :returns: The frame, as bytes.
+    """
+    data = json.dumps({"workspace_id": str(workspace_id)})
+    return f"event: join\ndata: {data}\n\n".encode()
+
+
 async def stream(user_id, still_allowed):
     """Yield SSE frames for the workspaces of a user.
 
@@ -89,7 +123,7 @@ async def stream(user_id, still_allowed):
     :yields: The SSE frames, and a keep-alive comment for each heartbeat
         without a message.
     """
-    from workspaces.models import Membership
+    from workspaces.models import JoinRequest, Membership
 
     @sync_to_async
     def current():
@@ -104,19 +138,40 @@ async def stream(user_id, still_allowed):
             )
         )
 
+    @sync_to_async
+    def waiting():
+        """Get the workspaces where the user is an earner and a join request
+        waits.
+
+        :returns: A set of workspace IDs.
+        """
+        return set(
+            JoinRequest.objects.filter(
+                status=JoinRequest.WAITING,
+                valid_until__gt=timezone.now(),
+                workspace__memberships__user_id=user_id,
+                workspace__memberships__active=True,
+                workspace__memberships__role="earner",
+            ).values_list("workspace_id", flat=True)
+        )
+
     if not settings.REDIS_URL:
-        seen = await current()
+        seen, joins = await current(), await waiting()
         for ws, seq in seen.items():
             yield event(ws, seq)
+        for ws in joins:
+            yield join_event(ws)
         while True:
             await asyncio.sleep(2)
             if not await still_allowed():
                 return
-            now = await current()
+            now, joins_now = await current(), await waiting()
             for ws, seq in now.items():
                 if seen.get(ws) != seq:
                     yield event(ws, seq)
-            seen = now
+            for ws in joins_now - joins:
+                yield join_event(ws)
+            seen, joins = now, joins_now
 
     global _subscriber
     import redis.asyncio as aioredis
@@ -130,6 +185,8 @@ async def stream(user_id, still_allowed):
         await pubsub.subscribe(CHANNEL.format(user_id))
         for ws, seq in (await current()).items():
             yield event(ws, seq)
+        for ws in await waiting():
+            yield join_event(ws)
         checked = time.monotonic()
         while True:
             msg = await pubsub.get_message(
@@ -143,6 +200,6 @@ async def stream(user_id, still_allowed):
                 yield b": keep-alive\n\n"
                 continue
             data = json.loads(msg["data"])
-            yield event(data["w"], data["s"])
+            yield join_event(data["w"]) if "j" in data else event(data["w"], data["s"])
     finally:
         await pubsub.aclose()

@@ -91,6 +91,20 @@ def reminders(request):
     # (review C.4.14).
     members_of: dict[uuid.UUID, set] = {}
     ids = [field(item, "id", uuid.UUID) for item in items]
+    # The queued changes of the user that the reminders name, in one query.
+    linked = {
+        q.change_id: q
+        for q in QueuedChange.objects.filter(
+            author=request.user.id,
+            change_id__in=[
+                field(item, "change_id", uuid.UUID)
+                for item in items
+                if item.get("change_id") is not None
+            ],
+        )
+    }
+    # The rows to store, by ID: a later item with the same ID replaces it.
+    rows: dict[uuid.UUID, Reminder] = {}
     with transaction.atomic():
         taken = set(
             Reminder.objects.filter(id__in=ids)
@@ -125,7 +139,7 @@ def reminders(request):
             )
             reminder_id = ids[i]
             if change_id:
-                _check_linked(request.user.id, ws, change_id, recipient, i, item)
+                _check_linked(linked.get(change_id), ws, change_id, recipient, i, item)
             counted += recipient != request.user.id and not change_id
             if reminder_id in taken:
                 raise ApiError(
@@ -134,18 +148,19 @@ def reminders(request):
                     f"reminder {i}: that id is for a different user",
                     index=i,
                 )
-            Reminder.objects.update_or_create(
+            rows[reminder_id] = Reminder(
                 id=reminder_id,
-                defaults={
-                    "workspace_id": ws,
-                    "recipient_id": recipient,
-                    "created_by": request.user,
-                    "sealed": sealed,
-                    "send_at": from_ms(send_at),
-                    "sent_at": None,
-                    "change_id": change_id,
-                },
+                workspace_id=ws,
+                recipient_id=recipient,
+                created_by=request.user,
+                sealed=sealed,
+                send_at=from_ms(send_at),
+                sent_at=None,
+                change_id=change_id,
             )
+        # Two queries for all the rows, not two for each row (review C.4.11).
+        Reminder.objects.filter(id__in=list(rows), created_by=request.user).delete()
+        Reminder.objects.bulk_create(rows.values())
         # Count the reminders after all the checks (review A.19). A request
         # that is more than the limit stores nothing and uses up nothing. The
         # count goes up only after the reminders are stored (review B.1.6).
@@ -173,14 +188,14 @@ def reminders(request):
     return {"ok": True, "count": len(items)}
 
 
-def _check_linked(user_id, ws, change_id, recipient, i, item):
+def _check_linked(queued, ws, change_id, recipient, i, item):
     """Check a reminder for a queued change (review A.16).
 
     The change must be a queued change of the user. The ID of the reminder
     comes from the change and the recipient, thus there is one reminder for
     each. It goes near the time that the server adds the change to the log.
 
-    :param user_id: The user that sends the reminder.
+    :param queued: The queued change of the user with that ID, or None.
     :param ws: The ID of the workspace.
     :param change_id: The ID of the queued change.
     :param recipient: The user that gets the reminder.
@@ -188,10 +203,7 @@ def _check_linked(user_id, ws, change_id, recipient, i, item):
     :param item: The reminder, as sent.
     :raises ApiError: ``bad_field`` (400) if a check fails.
     """
-    queued = QueuedChange.objects.filter(
-        workspace_id=ws, change_id=change_id, author=user_id
-    ).first()
-    if not queued:
+    if not queued or queued.workspace_id != ws:
         raise ApiError(
             400,
             "bad_field",

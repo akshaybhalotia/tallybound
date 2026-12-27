@@ -2,6 +2,7 @@
 
 import logging
 
+import requests
 from celery import shared_task
 from django.utils import timezone
 
@@ -24,6 +25,19 @@ def send_due_reminders(batch: int = 200) -> int:
     :param batch: The maximum number of reminders for one run.
     :returns: The number of reminders that the job sent.
     """
+    # One session for the run keeps the connections to the push services
+    # (review C.4.11).
+    with requests.Session() as session:
+        return _send_due(batch, session)
+
+
+def _send_due(batch: int, session) -> int:
+    """Send the due reminders of one run.
+
+    :param batch: The maximum number of reminders.
+    :param session: The ``requests`` session for the messages.
+    :returns: The number of reminders that the run sent.
+    """
     sent = 0
     for reminder in Reminder.objects.filter(
         sent_at__isnull=True, send_at__lte=timezone.now()
@@ -40,6 +54,6 @@ def send_due_reminders(batch: int = 200) -> int:
         if Reminder.objects.filter(id=reminder.id, sent_at__isnull=True).update(
             sent_at=timezone.now()
         ):
-            send.to_user(reminder.recipient_id, payload(reminder))
+            send.to_user(reminder.recipient_id, payload(reminder), session=session)
             sent += 1
     return sent

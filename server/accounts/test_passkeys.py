@@ -1,8 +1,11 @@
 """Test the passkeys: add, sign in, reauth and remove the password."""
 
+import os
+
 from django.core.cache import cache
 from django.test import TestCase
 
+from tallybound import wire
 from tallybound.testing import Member, SoftAuthenticator, post
 
 
@@ -79,6 +82,28 @@ class PasskeyTests(TestCase):
             ).json(),
             {"ok": True},
         )
+
+    def test_a_passkey_only_account_replaces_its_keys(self):
+        # "Report lost" with no password: a passkey check, then new keys with
+        # no copy locked by a password (D7, review B.1.9).
+        self.add_passkey()
+        post(self.c, "password/remove", {})
+        options = post(self.c, "passkeys/reauth/options", {}).json()
+        post(self.c, "passkeys/reauth", {"credential": self.authenticator.get(options)})
+        key = lambda: wire.b64e(os.urandom(32))  # noqa: E731
+        r = post(
+            self.c,
+            "account/keys",
+            {
+                "identity_pk": key(),
+                "exchange_pk": key(),
+                "notify_pk": key(),
+                "private_bundle": key(),
+                "umk_by_recovery": key(),
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNone(r.json()["umk_by_password"])
 
     def test_become_passkey_only(self):
         self.assertEqual(

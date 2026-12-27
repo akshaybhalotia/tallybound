@@ -15,7 +15,9 @@ from .models import PushSubscription
 log = logging.getLogger(__name__)
 
 
-def to_user(user_id, payload: dict, ttl: int = 24 * 3600, except_device=None) -> int:
+def to_user(
+    user_id, payload: dict, ttl: int = 24 * 3600, except_device=None, session=None
+) -> int:
     """Send a message to all the devices of a user that are not revoked.
 
     This function removes the subscriptions that the push service does not
@@ -26,6 +28,8 @@ def to_user(user_id, payload: dict, ttl: int = 24 * 3600, except_device=None) ->
     :param ttl: The time in seconds that the push service keeps the message.
     :param except_device: The ID of a device that does not get the message,
         or None.
+    :param session: A ``requests`` session that keeps its HTTPS connections
+        between messages, or None for a new connection for each message.
     :returns: The number of messages that the function sent.
     """
     sent = 0
@@ -44,6 +48,7 @@ def to_user(user_id, payload: dict, ttl: int = 24 * 3600, except_device=None) ->
                 vapid_claims=vapid.claims(),
                 ttl=ttl,
                 timeout=10,
+                requests_session=session,
             )
             sent += 1
         except WebPushException as e:

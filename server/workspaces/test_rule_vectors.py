@@ -7,6 +7,7 @@ The results of the client will also agree with this file.
 import json
 import uuid
 from pathlib import Path
+from unittest import mock
 
 import cbor2
 from django.test import TestCase, override_settings
@@ -67,6 +68,10 @@ class RuleVectorTests(TestCase):
                 ):
                     self.assertEqual(code, entry["expect"])
 
+    # The 30-day limit for a new invite is a policy of the server at append,
+    # not a rule of the log, and the vectors hold the largest integer as an
+    # invite's expiry (review B.1.6).
+    @mock.patch("workspaces.log.INVITE_MAX_MS", 2**53)
     def test_server_append_path_matches(self):
         """Test the vectors with the append function of the server.
 

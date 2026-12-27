@@ -247,8 +247,19 @@ class HouseholdTests(TestCase):
             wslog.Rejected, msg="a new member gets every epoch's key (D8)"
         ):
             wslog._check_keys_complete(
-                state, [(0, newcomer, b"")], {newcomer.bytes}, False, 0
+                state, [(0, newcomer, b"")], {newcomer.bytes}, set(), 0
             )
+        # Two rotations in one batch: each member gets both keys (D.1.15).
+        member = uuid.uuid4()
+        two = projection.State(
+            epoch=2,
+            members={member.bytes: projection.Member("viewer", b"", b"")},
+        )
+        with self.assertRaises(wslog.Rejected, msg="the key of epoch 1 is missing"):
+            wslog._check_keys_complete(two, [(2, member, b"")], set(), {1, 2}, 0)
+        wslog._check_keys_complete(
+            two, [(1, member, b""), (2, member, b"")], set(), {1, 2}, 0
+        )
 
     def test_the_largest_expiry_is_no_crash(self):
         # 2^53-1 ms is a correct integer in an entry (``rules-v1.json``,
@@ -263,7 +274,9 @@ class HouseholdTests(TestCase):
             expires=2**53 - 1,
             invite_pk=pk,
         )
-        self.assertEqual(self.append(self.ce, invite).status_code, 200)
+        # A log from before the limit of 30 days can hold such an invite.
+        with mock.patch("workspaces.log.INVITE_MAX_MS", 2**53):
+            self.assertEqual(self.append(self.ce, invite).status_code, 200)
         member = Member("household-late-expiry")
         c = self.client_class()
         post(c, "signup", member.signup_payload())
@@ -274,6 +287,25 @@ class HouseholdTests(TestCase):
             ).json()["status"],
             "waiting",
         )
+
+    def test_an_invite_works_for_30_days_at_most(self):
+        # Review B.1.6.
+        day = 86_400_000
+        now = int(time.time() * 1000)
+        for days, ok in ((30, True), (31, False)):
+            invite = self.earner.control(
+                self.ws,
+                "invite",
+                invite_id=uuid.uuid4().bytes,
+                role="viewer",
+                expires=now + days * day,
+                invite_pk=bytes(32),
+            )
+            r = self.append(self.ce, invite)
+            if ok:
+                self.assertEqual(r.status_code, 200, r.content)
+            else:
+                self.assertEqual(r.json()["reason"], "invite_too_long")
 
     def test_a_former_member_can_be_let_in_again(self):
         self.admit("spender")

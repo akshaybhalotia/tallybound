@@ -13,6 +13,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -26,7 +27,6 @@ from tallybound.http import (
     field,
     key32,
     rate_limit,
-    too_many,
 )
 from workspaces import log as wslog
 from workspaces.models import Membership
@@ -512,8 +512,15 @@ def signin(request):
     # other locations cannot stop the sign-in of the owner (review B.1.3).
     device = _device(d)
     known = bool(user) and _proven(d, username, user, device["id"])
-    if not known:
-        too_many("signin-user", username, SIGNIN_USER_LIMIT)
+    if not known and cache.get(f"rl:signin-user:{username}", 0) >= SIGNIN_USER_LIMIT:
+        # A passkey or a reset link with the recovery code still signs in.
+        # Those paths do not have this limit (review B.1.4).
+        raise ApiError(
+            429,
+            "too_many_passwords",
+            "Too many incorrect passwords for this username. Sign in with your "
+            "recovery code or a passkey, or try again after one hour.",
+        )
     if user and user.has_password:
         ok = user.check_password(wire.b64e(auth_key))
     else:

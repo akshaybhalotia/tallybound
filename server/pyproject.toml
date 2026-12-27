@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn",        # async (ASGI) server, for Server-Sent Events
     "celery[redis]",  # background and scheduled work, with the Valkey/Redis transport
     "redis",          # client for Valkey (Celery broker, live-update fan-out)
+    "requests",       # one HTTPS session for push messages (pywebpush already uses it)
     "pynacl",         # libsodium: verify device and identity signatures
     "cbor2",          # canonical CBOR envelopes and control entries
     "webauthn",       # passkeys (py_webauthn)
