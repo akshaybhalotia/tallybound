@@ -218,7 +218,7 @@ export function keptWords(text: string): string {
 
 // The per-username limit of sign-ins with a password (review B.1.4).
 export const TOO_MANY_PASSWORDS =
-  'Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour.';
+  'Too many incorrect passwords for this username. Sign in with a passkey or a reset link, or try again after one hour.';
 
 const DAY = new Intl.DateTimeFormat(LOCALE, {day: 'numeric', month: 'short'});
 const DAY_YEAR = new Intl.DateTimeFormat(LOCALE, {
