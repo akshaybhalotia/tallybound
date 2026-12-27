@@ -15,8 +15,8 @@ import {
   isMonthly,
   longTerm,
   PRESETS,
+  overUnder as overUnderSums,
   totals,
-  yearsOf,
   type Row,
   type Totals,
 } from '../../analytics.ts';
@@ -653,37 +653,12 @@ export function overUnder(app: App): TemplateResult {
   const heads = rowsIn(a, c);
   const t = totals(heads.map(asRow), a.months.length, c.main);
   const byYear = params().get('by') === 'year';
-  const span = byYear
-    ? yearsOf(a.months).map(y => {
-        const idx = a.months.flatMap((m, i) => (m.startsWith(y) ? [i] : []));
-        /**
-         * Add one total for all the months of the year.
-         *
-         * @param k - The name of the total.
-         * @returns The sum.
-         */
-        const sum = (k: keyof Totals) => idx.reduce((s, i) => s + t[i][k], 0);
-        return {
-          label: y,
-          got: sum('monthlyGot'),
-          spent: sum('monthlySpent'),
-          under: sum('under'),
-        };
-      })
-    : a.months.map((m, i) => ({
-        label: monthOf(m),
-        got: t[i].monthlyGot,
-        spent: t[i].monthlySpent,
-        under: t[i].under,
-      }));
-  const all = span.reduce(
-    (s, x) => ({
-      got: s.got + x.got,
-      spent: s.spent + x.spent,
-      under: s.under + x.under,
-    }),
-    {got: 0, spent: 0, under: 0}
-  );
+  const sums = overUnderSums(t, a.months, byYear);
+  const span = sums.span.map(x => ({
+    ...x,
+    label: byYear ? x.key : monthOf(x.key),
+  }));
+  const {all} = sums;
   const long = heads.filter(h => !isMonthly(h.kind) && !c.main);
   return html`${back}<h1 class="title">Over and under</h1><p class="lede">${rangeWords(a)}. Monthly heads: what they got less what they spent</p>
     ${controls(app, a, c)}

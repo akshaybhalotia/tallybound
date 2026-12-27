@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {nowRows} from '../src/engine/shared.ts';
 import {pctField, pctIn} from '../src/ui/words.ts';
+import {overUnder, type Totals} from '../src/analytics.ts';
 
 test('nowRows: each place one time, in the first sequence, and what "Now" leaves (C.3.2)', () => {
   const now = {income: 1000, head: {h1: 300, h2: 50}, group: {g1: 200}};
@@ -39,4 +40,39 @@ test('pctIn and pctField: a percent in a form field and back (C.1.2)', () => {
   assert.equal(pctField(1250), '12.5');
   assert.equal(pctField(10_000), '100');
   assert.equal(pctIn(pctField(3333)), 3333);
+});
+
+test('overUnder: the sums by month, by year, and over all of them (C.1.14)', () => {
+  /**
+   * Make the totals of a month, for the test.
+   *
+   * @param n - The money that monthly heads got.
+   * @returns The totals.
+   */
+  const m = (n: number): Totals => ({
+    got: 0,
+    spent: 0,
+    monthlyGot: n,
+    monthlySpent: n - 10,
+    under: 10,
+    missing: 0,
+  });
+  const months = ['2026-11', '2026-12', '2027-01'];
+  const t = [m(100), m(200), m(300)];
+  const byMonth = overUnder(t, months, false);
+  assert.deepEqual(
+    byMonth.span.map(x => [x.key, x.got]),
+    [
+      ['2026-11', 100],
+      ['2026-12', 200],
+      ['2027-01', 300],
+    ]
+  );
+  const byYear = overUnder(t, months, true);
+  assert.deepEqual(byYear.span, [
+    {key: '2026', got: 300, spent: 280, under: 20},
+    {key: '2027', got: 300, spent: 290, under: 10},
+  ]);
+  assert.deepEqual(byYear.all, {got: 600, spent: 570, under: 30});
+  assert.deepEqual(byMonth.all, byYear.all);
 });
