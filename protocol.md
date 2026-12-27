@@ -638,6 +638,8 @@ A data change is accepted only if all these conditions apply at its position in 
 
 **Content rules version 27 (2026-12-23)** comes from the fourth review (A.23). A recurring rule with `last_day` must start on the last day of a month (`bad_field`). Before this version, a rule that was changed from now on could keep `last_day` from a start on the 15th, and post on the 31st. Changes under earlier versions keep the results that they had.
 
+**Content rules version 28 (2026-12-27)** comes from the fifth review (C.1.8). Under it, `bad_field` is only for the fields of the change. If a stored record, or an answer of the workspace, has a field of the wrong type, the device does not refuse the change. It stops the sync at that change, as for other bad data on the device. Before this version, each such field gave `bad_field`, thus a fault in a reader of the app became a refusal on each device of that version. Changes under earlier versions keep the results that they had (`content-v1.json` pins them).
+
 **Invalid changes are ignored everywhere.** The devices of the author list them under "needs attention".
 
 **When a check finds a problem, a device does this:**

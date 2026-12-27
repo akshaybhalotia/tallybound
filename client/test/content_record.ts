@@ -81,17 +81,19 @@ export function recorded(...args: Args): string | null {
   const verdict = record(args);
   calls++;
   // One call in 10 is also kept at every other rules version, so the
-  // verdicts of old versions stay pinned too.
-  if (calls % 10 === 1)
-    for (let v = 1; v <= RULES_VERSION; v++) {
-      if (v === args[6]) continue;
-      const [w, t, e, a, p, x, , ctx] = args;
-      try {
-        record([w, t, e, a, p, x, v, ctx]);
-      } catch {
-        // A rules version that throws for this change is not kept.
-      }
+  // verdicts of old versions stay pinned too. Each call is also kept at the
+  // version before the newest, because those verdicts were the newest until
+  // version 28.
+  const every = calls % 10 === 1;
+  for (let v = 1; v <= RULES_VERSION; v++) {
+    if (v === args[6] || (!every && v !== RULES_VERSION - 1)) continue;
+    const [w, t, e, a, p, x, , ctx] = args;
+    try {
+      record([w, t, e, a, p, x, v, ctx]);
+    } catch {
+      // A rules version that throws for this change is not kept.
     }
+  }
   return verdict;
 }
 
