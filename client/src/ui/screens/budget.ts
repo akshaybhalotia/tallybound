@@ -112,8 +112,6 @@ type State = {
 };
 const state = screenState<State>(() => ({}));
 
-const optStr = readers.opt(readers.str);
-const optNum = readers.opt(readers.num);
 
 /**
  * Write an amount in its currency.
@@ -152,7 +150,7 @@ export const ordinal = (n: number): string =>
  * @throws `Malformed` if the `colour` of the group is not text.
  */
 const gc = (g?: Readonly<Record<string, unknown>>) =>
-  `g-${optStr(g?.colour, 'colour') ?? 'neutral'}`;
+  `g-${readers.optStr(g?.colour, 'colour') ?? 'neutral'}`;
 /**
  * Find if the open workspace is a household.
  *
@@ -1005,7 +1003,7 @@ function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
  */
 export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
   const into = e.moved > 0;
-  const note = optStr(e.note, 'note');
+  const note = readers.optStr(e.note, 'note');
   // The name of a head that stopped into this head (3a, PR 2).
   const was = e.wasHead ? ` (was ${e.wasHead})` : '';
   const [icon, title, meta] =
@@ -1071,7 +1069,7 @@ export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
  */
 export async function startHead(
   app: App,
-  main = readers.opt(readers.str)(app.workspace?.currency)
+  main = readers.optStr(app.workspace?.currency)
 ): Promise<void> {
   const b = await call('budget', app.current, localDay()).catch(
     (e: unknown) => {
@@ -1436,7 +1434,7 @@ function homeCheck(
 function expectedSheet(
   app: App,
   b: Budget,
-  main = readers.opt(readers.str)(app.workspace?.currency)
+  main = readers.optStr(app.workspace?.currency)
 ): void {
   if (!main) {
     mainCurrencySheet(app, c => expectedSheet(app, b, c));
@@ -1601,7 +1599,7 @@ const REFILL: Array<[key: boolean, label: string]> = [
 export async function headSheet(
   app: App,
   h?: Head,
-  main = readers.opt(readers.str)(app.workspace?.currency)
+  main = readers.optStr(app.workspace?.currency)
 ): Promise<void> {
   const [b, members] = await Promise.all([
     call('budget', app.current, localDay()),
@@ -1612,21 +1610,21 @@ export async function headSheet(
   const unit = {currency, minor: h?.minor ?? 2};
   const ratio = b.ratio.at(-1)?.shares ?? [];
   const [amount, target, amountMain] = [
-    optNum(h?.amount, 'amount'),
-    optNum(h?.target, 'target'),
-    optNum(h?.amount_main, 'amount_main'),
+    readers.optNum(h?.amount, 'amount'),
+    readers.optNum(h?.target, 'target'),
+    readers.optNum(h?.amount_main, 'amount_main'),
   ];
-  const by = optStr(h?.by, 'by');
+  const by = readers.optStr(h?.by, 'by');
   const v = {
     name: h?.name ?? '',
     group: h?.group ?? b.groups[0]?.id ?? '',
     currency,
     kind: h?.kind ?? 'monthly',
     amount: amount ? typedAmount(amount, unit) : '',
-    every: String(optNum(h?.every, 'every') || 3),
+    every: String(readers.optNum(h?.every, 'every') || 3),
     target: target ? typedAmount(target, unit) : '',
     by: by ? by.slice(0, 7) : '',
-    refill: readers.opt(readers.bool)(h?.refill, 'refill') ?? null,
+    refill: readers.optBool(h?.refill, 'refill') ?? null,
     own: !!h?.shares?.length,
     amountMain:
       amountMain && main
@@ -1963,7 +1961,7 @@ type NewGroup = {id: string; name: string; colour: string};
 function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
   const v = {
     name: g?.name ?? '',
-    colour: optStr(g?.colour, 'colour') ?? 'neutral',
+    colour: readers.optStr(g?.colour, 'colour') ?? 'neutral',
   };
   /**
    * Show the form.
@@ -2143,8 +2141,8 @@ export async function spendSheet(
           a.ownerName ?? 'they',
         ];
   const presetAccount = preset?.account;
-  const main = readers.opt(readers.str)(app.workspace?.currency);
-  const typedMain = optNum(e?.amount_main, 'amount_main');
+  const main = readers.optStr(app.workspace?.currency);
+  const typedMain = readers.optNum(e?.amount_main, 'amount_main');
   const v = {
     ...(e
       ? {
@@ -2157,13 +2155,13 @@ export async function spendSheet(
           ),
           account: readers.str(e.account, 'account'),
           // An imported spend can have no head. Then "Save" asks for a head.
-          head: optStr(e.head, 'head') ?? '',
+          head: readers.optStr(e.head, 'head') ?? '',
           date: readers.str(e.date, 'date'),
-          note: optStr(e.note, 'note') ?? '',
+          note: readers.optStr(e.note, 'note') ?? '',
           amountHead: e.amount_head
             ? typedAmount(
                 readers.num(e.amount_head, 'amount_head'),
-                heads.get(optStr(e.head, 'head') ?? '') ?? {
+                heads.get(readers.optStr(e.head, 'head') ?? '') ?? {
                   currency: 'XXX',
                   minor: 2,
                 }
@@ -2208,13 +2206,13 @@ export async function spendSheet(
   const p = preset?.entry;
   const pAccount = p && accounts.get(readers.str(p.account, 'account'));
   if (p && pAccount) {
-    const pHead = heads.get(optStr(p.head, 'head') ?? '');
+    const pHead = heads.get(readers.optStr(p.head, 'head') ?? '');
     Object.assign(v, {
       amount: typedAmount(readers.num(p.amount, 'amount'), pAccount),
       account: readers.str(p.account, 'account'),
-      head: optStr(p.head, 'head') ?? '',
+      head: readers.optStr(p.head, 'head') ?? '',
       date: readers.str(p.date, 'date'),
-      note: optStr(p.note, 'note') ?? '',
+      note: readers.optStr(p.note, 'note') ?? '',
       amountHead:
         p.amount_head && pHead
           ? typedAmount(readers.num(p.amount_head, 'amount_head'), pHead)
@@ -2479,7 +2477,7 @@ export async function moveSheet(
   if (!b) return;
   const heads = new Map(b.heads.map(h => [h.id, h]));
   if (m) {
-    const [from, to] = [optStr(m.from, 'from'), optStr(m.to, 'to')];
+    const [from, to] = [readers.optStr(m.from, 'from'), readers.optStr(m.to, 'to')];
     moveView(
       app,
       {
@@ -2499,7 +2497,7 @@ export async function moveSheet(
     note: '',
     amountMain: '',
   };
-  const main = readers.opt(readers.str)(app.workspace?.currency);
+  const main = readers.optStr(app.workspace?.currency);
   /**
    * Find if the form must ask for the amount in the main currency.
    *
@@ -2609,7 +2607,7 @@ export async function moveSheet(
  */
 function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
   const me = meHex(app);
-  const note = optStr(m.note, 'note');
+  const note = readers.optStr(m.note, 'note');
   /**
    * Show the move.
    *

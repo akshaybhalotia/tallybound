@@ -81,8 +81,6 @@ type State = {
   loaded?: number;
 };
 const state = screenState<State>(() => ({}));
-const optNum = readers.opt(readers.num);
-const optStr = readers.opt(readers.str);
 
 const UNIT: Record<string, [one: string, many: string]> = {
   d: ['day', 'days'],
@@ -455,11 +453,11 @@ const once = (
  */
 function onceSheet(app: App, r: RulePage, d: Coming): void {
   const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
-  const amount = optNum(d.entry.amount, 'amount');
+  const amount = readers.optNum(d.entry.amount, 'amount');
   const v: {amount: string; date: string; note: string} = {
     amount: amount === undefined ? '' : typedAmount(amount, unit),
     date: d.day,
-    note: optStr(d.entry.note, 'note') ?? '',
+    note: readers.optStr(d.entry.note, 'note') ?? '',
   };
   /**
    * Check the form, and keep the changes for this date only.

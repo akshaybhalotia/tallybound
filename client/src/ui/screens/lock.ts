@@ -58,14 +58,13 @@ const MAX_WRONG = 5;
 function readLock(v: unknown): Lock | null {
   if (v === null) return null;
   const r = readers.rec(v, 'lock');
-  const optStr = readers.opt(readers.str);
   return {
     salt: readers.str(r.salt, 'salt'),
     hash: readers.str(r.hash, 'hash'),
     after: readers.num(r.after, 'after'),
     wrong: readers.num(r.wrong, 'wrong'),
-    credential: optStr(r.credential, 'credential'),
-    publicKey: optStr(r.publicKey, 'publicKey'),
+    credential: readers.optStr(r.credential, 'credential'),
+    publicKey: readers.optStr(r.publicKey, 'publicKey'),
   };
 }
 

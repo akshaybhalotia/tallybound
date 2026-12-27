@@ -95,7 +95,6 @@ export type ImportRow = {
 const LAYOUTS: Layout[] = ['two', 'signed', 'drcr'];
 const DATE_FORMATS: DateFormat[] = ['dmy', 'mdy', 'ymd'];
 const DECIMALS: Decimal[] = ['dot', 'comma'];
-const optStr = readers.opt(readers.str);
 
 /**
  * Read one of a small number of known words.
@@ -962,7 +961,7 @@ export async function undoSheet(
     ${
       stay.length
         ? html`<div class="list">${stay.map(
-            e => html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${optStr(e.note, 'note') || 'No note'}</span><br>
+            e => html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${readers.optStr(e.note, 'note') || 'No note'}</span><br>
       <span class="meta">${e.why === 'joined' ? 'Joined with an entry recorded before' : `Changed by ${e.changedBy === app.me?.userId?.replaceAll('-', '') ? 'you' : (e.changedByName ?? 'a member')}`}</span></span><span class="amt">${formatAmount(readers.num(e.amount, 'amount'), readers.str(e.currency, 'currency'), readers.num(e.minor, 'minor'))}</span></div>`
           )}</div>`
         : nothing
@@ -1032,7 +1031,7 @@ export async function headlessSheet(app: App): Promise<void> {
     app.run(async () => {
       await call('giveHead', app.current, [e.id], head);
       given([e.id], head);
-      const note = optStr(e.note, 'note');
+      const note = readers.optStr(e.note, 'note');
       const same = note
         ? d.rows.filter(r => r.note === note && r.currency === e.currency)
         : [];
@@ -1077,7 +1076,7 @@ export async function headlessSheet(app: App): Promise<void> {
       const recent = d.recent
         .map(id => heads.find(h => h.id === id))
         .filter(h => h !== undefined);
-      return html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${optStr(e.note, 'note') || 'No note'}</span><br><span class="meta">${isoDay(readers.str(e.date, 'date'))}. From ${e.accountName}</span></span><span class="amt">${formatAmount(readers.num(e.amount, 'amount'), readers.str(e.currency, 'currency'), readers.num(e.minor, 'minor'))}</span></div>
+      return html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${readers.optStr(e.note, 'note') || 'No note'}</span><br><span class="meta">${isoDay(readers.str(e.date, 'date'))}. From ${e.accountName}</span></span><span class="amt">${formatAmount(readers.num(e.amount, 'amount'), readers.str(e.currency, 'currency'), readers.num(e.minor, 'minor'))}</span></div>
         <div class="chips">${recent.map(h => html`<button type="button" class="chip" ?disabled=${app.busy || !app.online} @click=${() => give(e, h.id)}>${h.name}</button>`)}
           <select class="chip" aria-label="More heads" @change=${(
             ev: Event

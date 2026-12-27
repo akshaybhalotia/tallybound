@@ -268,10 +268,10 @@ export const ruleEntry = (r: Fields, due: string): Fields => {
  * @throws Malformed if a field has an incorrect type.
  */
 export function datesOf(r: Fields): Dates {
-  const every = readers.opt(readers.num)(r.every, 'every');
+  const every = readers.optNum(r.every, 'every');
   const unit = r.unit === undefined ? undefined : unitOf(r.unit, 'unit');
-  const lastDay = readers.opt(readers.bool)(r.last_day, 'last_day');
-  const ends = readers.opt(readers.str)(r.ends, 'ends');
+  const lastDay = readers.optBool(r.last_day, 'last_day');
+  const ends = readers.optStr(r.ends, 'ends');
   return {
     start: readers.str(r.start, 'start'),
     ...(every === undefined ? {} : {every}),

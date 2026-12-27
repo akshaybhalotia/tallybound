@@ -148,6 +148,13 @@ export function opt<T>(
     v === undefined || v === null ? undefined : read(v, what);
 }
 
+// The readers for values that can be missing, for the common types (review
+// C.1.6). `opt(nullable(x))` is the same as `opt(x)`.
+export const optStr = opt(str);
+export const optNum = opt(num);
+export const optBytes = opt(bytes);
+export const optBool = opt(bool);
+
 /**
  * Remove the keys of an object whose values are undefined.
  *

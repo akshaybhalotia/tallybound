@@ -185,7 +185,7 @@ function changeLine(x: FieldChange): string {
  * @throws Malformed if the code of the error is not text.
  */
 function restoreWhy(e: unknown, kind: string): string {
-  const code = readers.opt(readers.str)(readers.isRec(e) ? e.code : undefined);
+  const code = readers.optStr(readers.isRec(e) ? e.code : undefined);
   if (code === 'account_closed')
     return `Its account is closed. Reopen it in Books, then restore this ${kind}.`;
   if (code === 'no_head')

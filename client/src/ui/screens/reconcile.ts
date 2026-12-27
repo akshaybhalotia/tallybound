@@ -266,7 +266,7 @@ export function reconcile(app: App): TemplateResult {
       v.saved = {date: v.date, bank};
     });
   const corrections = a.corrections;
-  const lentTo = readers.opt(readers.str)(a.lent_to, 'lent_to');
+  const lentTo = readers.optStr(a.lent_to, 'lent_to');
   return html`<a class="back" href="/books/${a.id}"><ib-icon name="back"></ib-icon>${a.name}</a>
     <h1 class="title">Reconcile</h1>
     <div class="rec-sum">

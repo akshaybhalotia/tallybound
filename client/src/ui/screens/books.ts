@@ -151,8 +151,6 @@ type State = {
   loaded?: number;
 };
 const state = screenState<State>(() => ({}));
-const optStr = readers.opt(readers.str);
-const optText = readers.opt(readers.nullable(readers.str));
 
 /**
  * Read the date of an entry.
@@ -899,7 +897,7 @@ function stopSheet(app: App, a: Account, h: Sharing): void {
  */
 function copySheet(app: App, a: RowAccount, e: Entry): void {
   const where = readers.str(e.where);
-  const said = optStr(e.kind, 'kind') ?? 'transfer';
+  const said = readers.optStr(e.kind, 'kind') ?? 'transfer';
   const kind = said === 'spend' || said === 'refund' ? said : 'transfer';
   const household = readers.str(e.household, 'household');
   const home = app.workspaces.find(
@@ -935,7 +933,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
   const recorder =
     e.recorded_by === meHex(app)
       ? 'you'
-      : (optText(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
+      : (readers.optStr(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
   const recorderCap = recorder === 'you' ? 'You' : recorder;
   const date = isoDay(dateOf(e));
   // A spend or a refund (version 9) shows the text of the drawing. It has no
@@ -956,7 +954,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
     () => html`<h2 class="title small">${movedTitle(e.moved, where)}</h2>
     <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
     <div class="group">
-      <div class="kvb"><b>${e.moved < 0 ? 'Into' : 'From'}</b><span>${optText(e.other, 'other')}, in ${where}</span></div>
+      <div class="kvb"><b>${e.moved < 0 ? 'Into' : 'From'}</b><span>${readers.optStr(e.other, 'other')}, in ${where}</span></div>
       <div class="kvb"><b>When</b><span>${date}</span></div>
       <div class="kvb"><b>Recorded</b><span>In ${where} by ${recorder}</span></div>
     </div>
@@ -1004,7 +1002,7 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
     id === me ? 'you' : (name ?? 'someone');
   const by = e.by && e.by !== me ? `. By ${e.byName ?? 'someone'}` : '';
   const isChanged = !!a.balancedSeq && (e.changedSeq ?? 0) > a.balancedSeq;
-  const note = optText(e.note, 'note');
+  const note = readers.optStr(e.note, 'note');
   const tag = (
     isChanged
       ? e.changedBy !== me && e.changedByIsUsername
@@ -1023,9 +1021,9 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
     const recorder =
       e.recorded_by === me
         ? 'you'
-        : (optText(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
+        : (readers.optStr(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
     const copy = html`<span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
-      <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.kind === 'spend' || e.kind === 'refund' ? copyHead(e) : `${e.moved < 0 ? 'Into' : 'From'} ${optText(e.other, 'other')}. `}Recorded in ${readers.str(e.where, 'where')} by ${recorder}</span></span>
+      <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.kind === 'spend' || e.kind === 'refund' ? copyHead(e) : `${e.moved < 0 ? 'Into' : 'From'} ${readers.optStr(e.other, 'other')}. `}Recorded in ${readers.str(e.where, 'where')} by ${recorder}</span></span>
       <span class="amt ${e.moved > 0 ? 'in' : ''}">${signedMoney(a, e.moved)}</span>`;
     return html`<button class="entry" @click=${() => copySheet(app, a, e)}>${copy}</button>`;
   }
@@ -1252,21 +1250,21 @@ function accountSheet(
    * @throws Malformed if a field has an incorrect type.
    */
   const cardDay = (k: string) =>
-    String(readers.opt(readers.num)(a?.[k], k) ?? '');
+    String(readers.optNum(a?.[k], k) ?? '');
   const v: AccountForm = a
     ? {
         type: a.type,
-        own_type: optStr(a.own_type, 'own_type') ?? '',
+        own_type: readers.optStr(a.own_type, 'own_type') ?? '',
         owed: a.owed === true,
         name: a.name,
         currency: a.currency,
         amount: plain(a),
         opened: a.opened,
-        lent_to: optStr(a.lent_to, 'lent_to') ?? '',
+        lent_to: readers.optStr(a.lent_to, 'lent_to') ?? '',
         principal: a.principal
           ? typedAmount(readers.num(a.principal, 'principal'), a)
           : '',
-        first_emi: optStr(a.first_emi, 'first_emi') ?? '',
+        first_emi: readers.optStr(a.first_emi, 'first_emi') ?? '',
         follows:
           isLoan(a) &&
           Math.abs(a.opening) ===
@@ -1303,7 +1301,7 @@ function accountSheet(
   // (agreed). "Your own type" names a new type.
   const owns = new Map<string, boolean>();
   for (const x of state(app).accounts ?? []) {
-    const own = optStr(x.own_type, 'own_type');
+    const own = readers.optStr(x.own_type, 'own_type');
     if (x.type === 'own' && own && !owns.has(own))
       owns.set(own, x.owed === true);
   }
@@ -1369,11 +1367,11 @@ function accountSheet(
             opening,
             opened: v.opened,
           };
-          const lentTo = lent || optStr(a.lent_to, 'lent_to');
+          const lentTo = lent || readers.optStr(a.lent_to, 'lent_to');
           if (a.type === 'loan_given' && lentTo) fields.lent_to = lentTo;
           const firstEmi = a.first_emi && v.first_emi ? v.first_emi : undefined;
           if (firstEmi) fields.first_emi = firstEmi;
-          const base = readers.opt(readers.str)(a.emi_base_on);
+          const base = readers.optStr(a.emi_base_on);
           if (base && v.opened > base)
             throw new Error(
               `That day has to be on or before ${fullDay(base)}, when the EMIs were added`
@@ -1600,7 +1598,7 @@ function loanEdit(
   set: (k: FormKey) => (e: Event) => void
 ): TemplateResult {
   const given = a.type === 'loan_given';
-  const base = readers.opt(readers.str)(a.emi_base_on);
+  const base = readers.optStr(a.emi_base_on);
   /**
    * Make an event handler that keeps the value of a field, and shows it again.
    *
@@ -1637,7 +1635,7 @@ function loanEdit(
               a,
               P,
               v.opened,
-              v.first_emi || optStr(a.first_emi, 'first_emi')
+              v.first_emi || readers.optStr(a.first_emi, 'first_emi')
             ),
             a
           );

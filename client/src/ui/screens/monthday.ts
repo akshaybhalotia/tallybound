@@ -18,7 +18,6 @@ import {may} from './entries.ts';
 import {ordinal, type Budget} from './budget.ts';
 import * as readers from '../../check.ts';
 
-const optNum = readers.opt(readers.num);
 
 /**
  * Show one item of the menu.
@@ -134,7 +133,7 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
   );
   const v = {
     rule: d.now.rule === 'last_working',
-    day: optNum(d.now.day, 'day') ?? 1,
+    day: readers.optNum(d.now.day, 'day') ?? 1,
     from: months[0],
   };
   const base: Schedule =
