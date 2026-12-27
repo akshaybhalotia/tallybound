@@ -3407,6 +3407,21 @@ const ENTITIES: Record<string, EntityRule> = {
 export const CONTENT_TYPES = Object.keys(ENTITIES);
 export const WORKSPACE_FIELDS = Object.keys(ENTITIES.workspace.fields);
 
+/**
+ * Give the rule of a field of a type, for the tests of the typed records.
+ *
+ * @param type - The type.
+ * @param name - The name of the field.
+ * @returns The rule of the field, or undefined if the type has no such field.
+ */
+export const fieldRule = (
+  type: string,
+  name: string
+): ((v: Value, rules: number) => boolean) | undefined =>
+  Object.hasOwn(ENTITIES, type) && Object.hasOwn(ENTITIES[type].fields, name)
+    ? ENTITIES[type].fields[name].rule
+    : undefined;
+
 export type Existing = {exists: boolean; deleted: boolean; fields?: Fields};
 
 /**

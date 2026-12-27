@@ -105,8 +105,9 @@ import {
   type Model,
 } from '../models.ts';
 import * as readers from '../check.ts';
+import {entryFields} from '../records.ts';
 import {
-  entryCommon,
+  entryRow,
   Refused,
   byDateDesc,
   chainOrder,
@@ -1913,7 +1914,7 @@ export abstract class EnginePlans extends EngineMoney {
       );
     const entries = list
       .map(e =>
-        merged(this.entryJson(ws, e.type, e.id), {
+        merged(entryRow(this.entryJson(ws, e.type, e.id)), {
           currency: this.accountCurrency(
             ws,
             readers.bytes(e.fields.account ?? e.fields.from)
@@ -4934,7 +4935,7 @@ export abstract class EnginePlans extends EngineMoney {
       .flatMap(e =>
         effects(e.type, e.fields)
           .filter(([a]) => wire.equal(a, account))
-          .map(([, n]) => merged(this.entryJson(ws, e.type, e.id), {moved: n}))
+          .map(([, n]) => merged(entryRow(this.entryJson(ws, e.type, e.id)), {moved: n}))
       )
       .toSorted(byDateDesc)
       .map(r => {
@@ -5032,7 +5033,7 @@ export abstract class EnginePlans extends EngineMoney {
                   }
                 : {};
             return merged(
-              merged(this.entryJson(ws, e.type, e.id), {moved: n}),
+              merged(entryRow(this.entryJson(ws, e.type, e.id)), {moved: n}),
               was
             );
           })
@@ -5093,7 +5094,7 @@ export abstract class EnginePlans extends EngineMoney {
         : undefined;
     const fields = e?.fields ?? {};
     return merged(merged({type, id: wire.hex(id)}, idsOut(fields)), {
-      ...entryCommon(fields),
+      ...entryFields(fields),
       deleted: !!e?.deleted,
       by: made ? wire.hex(made.author) : null,
       at: made?.at ?? null,
