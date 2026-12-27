@@ -98,8 +98,18 @@ docker compose logs --tail 50 web      # warnings, for example about the backup 
 
 Open `/docs/` in a browser. It shows the user guide of the version that the server runs.
 
-Sign in to the app. Then open `/api/v1/status` in the same browser. It shows the version, the commit and the versions
-that the server ran ([README, "What the server runs"](./README.md#what-the-server-runs)).
+Sign in to the app. Then open `/api/v1/status` in the same browser. Only a signed-in device can open this page. Each
+person with an account on your server can open it, not only you. It shows these items:
+
+- `version`, `commit` and `built`: the release, its commit and when it was built.
+- `image`: the name of the image, and the commands that find its digest and its provenance. It is `null` for a local
+  build.
+- `client_sha256` and `sw_sha256`: the hashes of the app files that the server sends.
+- `migrations`: the last migration of each part of the database.
+
+It does not show the settings, the secrets, the names of the people or their data. For the list of the releases that the
+server ran, run `docker compose exec web python3 manage.py server_report` on the server. `/api/v1/health` is public and shows only `ok`. For more,
+see [README, "What the server runs"](./README.md#what-the-server-runs).
 
 To make sure that the image is the published image, see
 [README, "What the server runs"](./README.md#what-the-server-runs).

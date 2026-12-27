@@ -2300,6 +2300,39 @@ This pull request does the items that part 2 held out, where they were safe to d
 - **The palette and Analytics restate tables (C.2.11),** and the settings wait for `app.busy` each 50 ms (C.1.21). Each needs an event or a shared table in the shell.
 - **The 30-second timeout (C.1.13 of the report's first list) and `placeAmounts` (C.1.22).** Not in the scope of this pull request.
 
+### Corrections (the fifth review's sixth pull request)
+
+The owner answered the decisions on 2026-12-27: 1a, 2b, 3a, 4a, 5a and 6a. This pull request also does the items that needed no question.
+
+- **1a, the lockout text:** after 100 incorrect passwords in one hour for a username, the server refuses with the code `too_many_passwords`. `words.ts` has one text for it: "Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour."
+- **2b, Report lost with a passkey:** an account with no password confirms the report with a passkey. `hasPassword()` tells the screen. The sheet then has no password field, and `revokeDevice` asks for a recent passkey check. The server already let such an account replace its keys. A test now shows it.
+- **3a, Dismiss all:** the list of the changes that did not count already had Dismiss all. It now asks first, in a sheet.
+- **4a, invites work for 30 days at most:** the server refuses an invite with a later end (`invite_too_long`). The check is at append, not in the replay of the log. Thus the vectors and old logs stay valid. The app makes 7-day invites, and has no setting for the time.
+- **5a, one HTTPS session for each task run:** `requests` is a direct dependency, at the version that pywebpush already used. The reminder task and the alert task share one session for their messages.
+- **6a:** DEPLOYING.md tells what `/api/v1/status` shows, and that each signed-in person can open it.
+- **The Log:** a name with a "." no longer breaks the "added by" text (C.1.16). The move sheet shows the username flag.
+- **Imports:** the decimals of a row and its account come from the same account when two accounts have the same name. The chosen accounts come first. A device does not undo an import while another device still sends its rows (`import_arriving`). The progress counts only the rows in the queue, not the deletes of joined entries.
+- **Money:** the CSV export uses the minor column of a row, not only the minor of its currency (C.2.8). `splitHead` reads the plan in force at the month of the draft (A.7).
+- **Sync and devices:**
+  - An error that is not from the server no longer stops a rotation that is due, or the push. The sync gives the error after the push.
+  - `checkPairing` is not safe to send again.
+  - A "duplicate" answer for a batch of queued changes means that an earlier try got in. The top-ups continue.
+  - The server checks the keys of each rotation in a batch, not only of the last one (D.1.15).
+  - Sign-out tells you about the sign-out of another device that did not finish. Only this device can finish it.
+- **The cost items held out of PR 2:** the reminders POST reads the linked changes in one query and writes in bulk. The log GET reads tuples, not model objects. A snapshot download continues from the next byte with a `Range` request. A sync after a save asks for join requests only if a live `join` event came, after a full sync, or after 10 minutes.
+
+**The hypotheses:**
+
+- **The Drafts list counts heads that stopped (A.2 edge):** shown. A test plans a head that stopped in a later draft. The list counted 1 and the page counted 0. Fixed: the list reads the stops of the budget one time, and `draftChanges` leaves out a head that stopped already, as the page does.
+- **Release starvation (`tasks.py`):** not shown. A test with a batch of 1 shows that the workspace that waited longest goes first. It passes on the code from before this change. The test stays as a guard. No fix.
+
+**Choices made while building (corrections):**
+
+- **The 30-day limit has 1 hour more,** so that a clock that is a bit fast is not refused.
+- **"A different device still sends the rows" is a guess:** the log has fewer entries for the import than it says (deleted entries count, because their fields stay), no rows of it wait on this device, and it is less than one day old.
+- **The live `join` event goes only to earners.** The stream with no Valkey finds the waiting requests at each poll.
+- **A download continues 3 times at most.** A server that sends the full file again starts the parts again.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
