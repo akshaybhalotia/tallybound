@@ -2132,6 +2132,49 @@ Selections that we made during the build, for review:
 - **For the "due" of Backups, the workspace must have data for a backup after this change,** as for the reminder. An empty workspace is not due.
 - **New words** for the 12 types, 8 settings and 16 codes that had no words. For example, "Its recurring entry was gone by then" and "It didn't match its recurring entry".
 
+## The fifth review
+
+This is an external review of `main` at `6e709b9` (2026-12-27). As for the last reviews, there are three pull requests, one after the other: the corrections, then efficiency, then structure. The release of 0.1.0 waits until the three pull requests merge.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| The release (Q1b) | The release of 0.1.0 waits until the three pull requests merge |
+| Starting from a snapshot (Q2a) | The device opens the file in a new database in memory, with defensive mode on and triggers, views and the functions of the schema off. The schema of the file must be the schema of the app at its version. `integrity_check` must pass, and each value must have the type of its column. The device copies the known tables, with their columns, into the new database. At each open, it examines the keys against the commitments |
+| A log that the server changed (Q3b, Q10a) | "Check this workspace" compares the logs first. If they are different, the device keeps its copy, blames no snapshot and no member, and tells every other earner. The alert names the member whose device found the difference, and the recipient accepts it from any member who can write |
+| Snapshot faults that name a member (Q4a) | A fault names a maker only after the signature passes. A device accepts a `snapshot` alert only from a member who can write, and only if the server lists that snapshot |
+| Linked reminders (Q5a) | The ID of a linked reminder must be `crypto_generichash(16, change ID ‖ recipient)`, and its send time must be within one hour of the release of the change. They do not count in the limit of 30 in each hour |
+| The update check (Q6b, Q11a) | The app refuses an earlier release than one that ran on the device, until the user selects "Use this update". About shows a warning until a release at or above the later one runs. The README and protocol.md tell the limit: the browser starts the waiting version when all tabs close |
+| Sign-in challenges (Q7a) | The database keeps the challenges, for 10 minutes and one use. Thus they work with any number of processes |
+| The server's Argon2 (Q8b) | 128 MiB, 8 threads, and a maximum of 2 hashes at the same time in each process. Other requests get 429 |
+| The order (Q9a) | The three pull requests, each one merged before the next one starts |
+
+### Fixed here (the first pull request)
+
+- **Snapshots (A.1, C.3.1, A.3, A.4, A.6, A.7, A.10, A.15):** the adoption above. A fault before the signature passes names no member and tells no person. A device does not try a bad snapshot again. The maker must also be a current device of a writer now, under the current epoch, else the device replays the log and tells no person. The download stops past the size of the snapshot, or when no bytes come for some time. A viewer keeps no copy on disk. A key derived with `crypto_kdf` encrypts the file.
+- **The check of a workspace (A.2, A.8, C.1.5):** the log comparison above, with the hash of each change entry. A log that the server stops early stops the check. The note for a copy that was different at `seq` 0 replaces the earlier note.
+- **Copies (C.1.1, C.1.2, C.1.3, C.3.5):** a copy that opens again gets new versions, thus no kept result of the old copy matches. A replace of the copy waits for the open, and the check replaces the copy while no sync of that workspace runs. The alerts of a change wait in the database until the server has the change.
+- **Requests (A.13, C.3.8):** a change request that times out has an unknown outcome. The device reads the log, the invites or the workspaces again before it tries again.
+- **The server (A.12, A.16, A.22, C.4.5, B.1.6):** `/status` does not show the start, the uptime or the deployments. `server_report` shows the deployments. The checks of linked reminders and the challenges above. A request with more alerts than the sender has left stores none.
+- **Alerts (B.1.1, C.2.3):** protocol.md tells the correct hash of the occurrence IDs. The list of seen alerts covers the maximum age and the hour that an alert can be ahead.
+- **Money (B.1.3, B.1.7, N2, N3, N5):** a rule in two currencies with no main amount cannot change from a date. A draft skips a head in a different currency with no rate. Stopped heads give their money along a chain in the correct order. A top-up that stops early tries again. The statement import first looks for a header of words.
+- **A device that is no longer current (B.1.5):** the device gets its certificate again, and then sends its changes.
+- **CI (A.11, A.21):** each action is pinned to its commit, with its version in a comment. Each step runs in bash with pipefail. `bin/docs --strict` already stops on each problem.
+- **Vectors (A.14):** `spec/vectors/wire-v1.json` has the snapshot signing input, the associated data of the file, the file key, and the signed bytes of `signin-device`. The client and the server examine them.
+
+### Choices made while building
+
+- **The SBOM step keeps the token of its job.** GitHub cannot give a step fewer permissions than its job. The pin to a commit removes the risk of a changed tag.
+- **The wait for a hash is 1 second.** After that, the server refuses the request with 429 `busy`.
+- **The name in the alert about the log** uses the quotes of the other alerts (“Partner”), not single quotes.
+- **A download that gets 404** is "not found", and other errors keep the code of the server.
+- **The newest release that ran** is kept on each device, when the app starts and when Settings opens. A build that is not a release does not change it.
+- **The texts of the downgrade notice** are constants in `ui/words.ts`, thus a change is one edit. The owner selected the STE texts: "earlier" and "later" in place of "older" and "newer", "Speak to the person who operates your server about this update", and the button "Use this update" in place of "Continue anyway".
+- **A rule in two currencies** that cannot change shows: "This one is in two currencies: stop it and add it again with the two amounts".
+- **The header of a statement:** a line of 3 or more words with no number or date comes first, then a line of 2 words, then the widest line.
+- **Tests:** each fix has a test that fails before it, where one is possible. The tests of the snapshot faults and of the log comparison use the engine and a server, thus CI runs them.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.

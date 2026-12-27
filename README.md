@@ -161,7 +161,7 @@ There is no admin screen. The server admin uses the console. These commands do n
 docker compose exec web python3 manage.py signups            # is sign-up open?
 docker compose exec web python3 manage.py signups on         # on | off | default (follow TALLYBOUND_ALLOW_SIGNUPS)
 docker compose exec web python3 manage.py reset_signin NAME  # prints a one-time link to set a new password
-docker compose exec web python3 manage.py server_report      # users, devices, workspaces and entry counts
+docker compose exec web python3 manage.py server_report      # users, devices, workspaces, entry counts and deployments
 ```
 
 **A sign-in reset** lets a person set a new password. It cannot unlock the data of that person. To open the data, the person must have one of their devices or their recovery code. This is because the server did not have their keys at any time.
@@ -190,12 +190,12 @@ All the data in the backup is encrypted, but not the metadata that [`protocol.md
 
 When you are signed in to the app, open `/api/v1/status` in the same browser. It shows:
 - **The build:** `version`, `commit` and `built` (the time of the commit). A build from a checkout shows `"dev"`.
-- **This server:** `started` and `uptime_s`.
-- **`deployments`:** each version that the server ran, with the time when the server first started on that version. A restart on the same version is not a new deployment.
 - **`client_sha256`:** one hash of the app files that the server sends. For each file below `client/dist`, in the sequence of the paths, the hash includes the path, a zero byte and the SHA-256 of the file.
 - **`sw_sha256`:** the hash of the service worker. The service worker contains the hash of each file, and devices use this hash for the check of updates ([Checking the app's updates](#checking-the-apps-updates)).
 - **`migrations`:** the last change to the database that the server applied, for each part of the server.
 - **`image`:** for a release, the name of its image, with the commands to find its digest and to make sure of its signatures.
+
+It does not show when the server started, or the versions that it ran before, because these help an attacker more than a device (since 2026-12-27, review A.12). `server_report` shows each version that the server ran, with the time when the server first started on that version. A restart on the same version is not a new deployment.
 
 When you are signed out, it gives the response 401. `/api/v1/health` is open to all persons, for health checks. It shows only `{"ok": true}`.
 
@@ -235,11 +235,12 @@ Tallybound encrypts data with JavaScript that your server sends. A changed serve
   - **A published release:** the app shows "Tallybound 1.4.0 is ready, a published release.", and Reload.
   - **Not a release:** the app shows a warning, "This update is not a published Tallybound release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
   - **The list cannot be reached:** the app shows Reload as usual, and tells you that it could not do the check.
+  - **An earlier release than one that ran on this device:** the app shows "This update is an earlier version (1.5.0 → 1.4.0). An earlier version can have problems that a later version corrected. Speak to the person who operates your server about this update.", with "Keep this version" or "Use this update". If the earlier version runs, Settings › About shows a warning until a release at or above the later version runs (since 2026-12-27, review A.9).
 - **Settings › About** shows how the app did a check of this version. It also has the "Check updates" switch, which turns the check on or off on that device. It also shows the last update that was not a release.
 
 **Its limits:**
-- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all Tallybound tabs on a device are closed, the new version starts at the next open, with or without a check.
-- **The operator of your server cannot stop the check for you.** The operator can stop access to the list, and then devices tell you that they could not do the check.
+- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all Tallybound tabs on a device are closed, the browser starts the waiting version at the next open, with or without a check. This is also true for an earlier version that you did not select.
+- **The check does its best, and the server can stop it.** The server sends the code that does the check, thus a changed server can send code that does no check. The operator can also stop access to the list, and then devices tell you that they could not do the check. The check finds a changed version only when the version that runs now is a release.
 - **Each device sends a request to the host of the list,** GitHub, one time for each new version. As a result, the host sees the IP address of the device and the time.
 - **Your build, or a fork, is not in the official list at any time.** Build with `--build-arg TALLYBOUND_RELEASE_LIST=<your list's address>`. To remove the check, use `=off`. The server includes that address in the CSP of the page.
 

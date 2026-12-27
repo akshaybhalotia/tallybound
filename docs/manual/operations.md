@@ -262,7 +262,7 @@ When the disk of the data is full, SQLite gives the error `database or disk is f
 
 **Goal:** go back to the earlier release after a new release that does not operate.
 
-**Before you start:** the version of the earlier release. Find it in your `.env`, or in `deployments` in `/api/v1/status`.
+**Before you start:** the version of the earlier release. Find it in your `.env`, or in the "Deployments" part of `docker compose exec web python3 manage.py server_report`.
 
 **Steps:**
 1. Read the log: `docker compose logs --tail 100 web`.

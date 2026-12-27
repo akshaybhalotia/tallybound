@@ -32,6 +32,12 @@ If the saved copy was different from the log:
 - The other earners get the notification "[workspace]'s saved copy was different from its log".
 - The devices use the log. No data goes away.
 
+The check first compares the log that the server sends now with the log on your device. If the logs are different, the server changed its log:
+
+- Backups shows "[date]: the server's log was different from the one that this device checked. This device kept its copy". No saved copy and no member is the cause.
+- The other earners get the notification "[workspace]: the server's log is different from the one that “[member]”'s device checked. Open Tallybound to see it."
+- Ask the person who runs the server what changed.
+
 ## Who can do this
 
 - All members can open **Backups**.
@@ -51,7 +57,7 @@ Go to **Settings**, then tap **Backups**. The screen shows:
 | **Your last export** | Your own last export, if it is different from the last export |
 | **On the server** | The newest saved copy on the server: "Up to [date], made by [member]", "None yet", or "Not known while offline" |
 | **This phone's copy** (or **This laptop's copy**) | "Started from the one of [date]", or "Built from the log" |
-| **Last checked** | "[date]: it was the same as the log", "[date]: it was different from the log", or "Not yet" |
+| **Last checked** | "[date]: it was the same as the log", "[date]: it was different from the log", "[date]: the server's log was different from the one that this device checked. This device kept its copy", or "Not yet" |
 
 ### Stop or start the export reminder for this workspace
 
