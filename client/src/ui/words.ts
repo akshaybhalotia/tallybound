@@ -28,6 +28,8 @@ export {matchRank} from '../palette.ts';
  * @returns The sentence.
  */
 export function sentence(e: unknown): string {
+  if (readers.isRec(e) && e.code === 'too_many_passwords')
+    return TOO_MANY_PASSWORDS;
   const code = readers.isRec(e) ? e.code : undefined;
   const data = readers.isRec(e) && readers.isRec(e.data) ? e.data : {};
   const m =
@@ -213,6 +215,10 @@ export function keptWords(text: string): string {
   const f = readFault(text);
   return 'text' in f ? f.text : faultWords(f.code, f.data);
 }
+
+// The per-username limit of sign-ins with a password (review B.1.4).
+export const TOO_MANY_PASSWORDS =
+  'Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour.';
 
 const DAY = new Intl.DateTimeFormat(LOCALE, {day: 'numeric', month: 'short'});
 const DAY_YEAR = new Intl.DateTimeFormat(LOCALE, {

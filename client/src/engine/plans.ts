@@ -686,6 +686,11 @@ export abstract class EnginePlans extends EngineMoney {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
+    // The stops in force, read as the page of a draft reads them (review A.2).
+    const drafting = ws.entities('draft').some(x => !x.fields.live);
+    const stops = drafting
+      ? new Map((await this.budget(hex, today)).heads.map(h => [h.id, h.stop]))
+      : new Map();
     const rows = ws.entities('draft').map(({id, fields: d}) => {
       const made = ws.creator('draft', id);
       const live = d.live
@@ -701,7 +706,7 @@ export abstract class EnginePlans extends EngineMoney {
         at: made?.at ?? null,
         changes: live
           ? live.changed.length
-          : this.draftChanges(ws, wire.hex(id), d, models).length,
+          : this.draftChanges(ws, wire.hex(id), d, models, stops).length,
         live: live
           ? {
               by: liveMade ? wire.hex(liveMade.author) : this.userHex,
@@ -739,6 +744,7 @@ export abstract class EnginePlans extends EngineMoney {
    * @param id - The ID of the draft, as hex.
    * @param d - The fields of the draft.
    * @param models - The budget models.
+   * @param stops - The stop of each budget head in the budget, by ID.
    * @returns The IDs of the changed budget heads, then `expected` and
    *   `ratio` if they changed.
    * @throws Malformed if a field has an incorrect type.
@@ -747,12 +753,16 @@ export abstract class EnginePlans extends EngineMoney {
     ws: Workspace,
     id: string,
     d: wire.Fields,
-    models: Model[]
+    models: Model[],
+    stops: Map<string, {from: string; open?: boolean} | undefined>
   ): string[] {
     const month = readers.str(d.month);
     const day = monthDays(ws.record());
     const out: string[] = [];
     for (const [h, p] of this.draftHeads(ws, id)) {
+      const st = stops.get(h);
+      // A budget head that stopped already does not count, as on the page.
+      if (st && !st.open && st.from <= month) continue;
       const head = ws.entity('head', wire.fromHex(h));
       if (
         !head ||
@@ -1237,10 +1247,14 @@ export abstract class EnginePlans extends EngineMoney {
     if (!d || d.live || !h) throw new Fault('draft_fixed');
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
       throw new Fault('parts_100');
-    const base = (readers.optNum(h.amount) || readers.optNum(h.target)) ?? 0; // A target that was monthly keeps amount 0 (review A.7).
+    // The plan in force at the month of the draft, not the raw head (review
+    // A.7).
+    const live = planAt(h, head, this.modelsIn(ws), readers.str(d.month));
+    const base =
+      (readers.optNum(live.amount) || readers.optNum(live.target)) ?? 0; // A target that was monthly keeps amount 0 (review A.7).
     const rate =
-      h.amount_main !== undefined && base
-        ? readers.num(h.amount_main) / base
+      live.amount_main !== undefined && base
+        ? readers.num(live.amount_main) / base
         : null;
     const ids: string[] = [];
     for (const x of parts) {

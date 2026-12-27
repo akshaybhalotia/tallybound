@@ -127,10 +127,14 @@ export async function signOut(app: App): Promise<void> {
  * sync.
  *
  * @param app - The app.
- * @param unsent - The changes that did not sync.
+ * @param all - The changes that did not sync, and the device sign-outs that
+ *   did not finish.
  * @returns The sheet.
  */
-function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
+function unsentSheet(app: App, all: Result<'signOut'>): TemplateResult {
+  // The device sign-outs that did not finish come apart (review B.1.7).
+  const devices = all.filter(u => u.entity_type === 'device');
+  const unsent = all.filter(u => u.entity_type !== 'device');
   const names = new Map(
     app.workspaces.map(w => [
       w.id,
@@ -152,10 +156,28 @@ function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
       app.closeSheet();
       app.go('/', true);
     });
-  return html`<h2 class="title small">${unsent.length === 1 ? '1 change is not synced yet' : `${unsent.length} changes are not synced yet`}</h2>
-    <p>${unsent.length === 1 ? 'It is' : 'They are'} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, Tallybound erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
-    <p class="dim">Go back online, and ${unsent.length === 1 ? 'it will' : 'they will'} sync on ${unsent.length === 1 ? 'its' : 'their'} own. Then sign out.</p>
+  const one = unsent.length === 1;
+  const dev = deviceWord();
+  const title = unsent.length
+    ? one
+      ? '1 change is not synced yet'
+      : `${unsent.length} changes are not synced yet`
+    : devices.length === 1
+      ? 'The sign-out of 1 device did not finish'
+      : `The sign-out of ${devices.length} devices did not finish`;
+  return html`<h2 class="title small">${title}</h2>
+    ${
+      unsent.length
+        ? html`<p>${one ? 'It is' : 'They are'} only on this ${dev}, in ${where.join(' and ')}. If you sign out now, Tallybound erases ${one ? 'it' : 'them'}.</p>
+    <p class="dim">Go back online, and ${one ? 'it will' : 'they will'} sync on ${one ? 'its' : 'their'} own. Then sign out.</p>`
+        : nothing
+    }
+    ${
+      devices.length
+        ? html`<p>Only this ${dev} can finish ${devices.length === 1 ? 'the sign-out of 1 other device' : `the sign-out of ${devices.length} other devices`}. To finish, go to Devices and select Finish. Then sign out.</p>`
+        : nothing
+    }
     ${error(app.error)}
-    <div class="actions"><button class="pill danger" @click=${erase}>Sign out and erase ${unsent.length === 1 ? 'it' : 'them'}</button><button class="pill" @click=${() => app.closeSheet()}>Stay signed in</button></div>
+    <div class="actions"><button class="pill danger" @click=${erase}>${unsent.length ? `Sign out and erase ${one ? 'it' : 'them'}` : 'Sign out now'}</button><button class="pill" @click=${() => app.closeSheet()}>Stay signed in</button></div>
     ${nothing}`;
 }

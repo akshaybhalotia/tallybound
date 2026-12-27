@@ -125,4 +125,7 @@ test("the tables in minor units (part 4, 1a); CSV's decimals by each amount's ow
       ['500', 'JPY', null, null, '415.00', 'INR', 'y'],
     ],
   });
+  // The minor of the row wins over the minor of its currency (review C.2.8).
+  const own = {...t, rows: [[125050, 'INR', 3, null, null, null, null, 'z']]};
+  assert.equal(asDecimals(own, yenMinor).rows[0][0], '125.050');
 });

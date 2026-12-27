@@ -34,7 +34,7 @@ const TABLE: Record<string, boolean> = {
   needsPassword: AGAIN,
   requireReauth: AGAIN,
   startPairing: ONCE,
-  checkPairing: AGAIN,
+  checkPairing: ONCE, // it deletes the pairing when it unlocks (review B.1.10)
   waitingDevice: AGAIN,
   approveDevice: ONCE,
   reauth: ONCE,
@@ -44,6 +44,7 @@ const TABLE: Record<string, boolean> = {
   signOut: ONCE,
   devices: AGAIN,
   revokeDevice: ONCE,
+  hasPassword: AGAIN,
   listWorkspaces: AGAIN,
   createHousehold: ONCE,
   renameWorkspace: ONCE,

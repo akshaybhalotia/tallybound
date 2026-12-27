@@ -113,6 +113,9 @@ import {
 import {EngineSnapshots} from './snapshots.ts';
 import type {Engine} from '../engine.ts';
 
+// The time in which the rows of an import can come from a different device.
+const ARRIVING_MS = 86_400_000;
+
 /**
  * Accounts, entries, recurring entries, reminders, imports, debts and history.
  */
@@ -2334,13 +2337,17 @@ export abstract class EngineMoney extends EngineSnapshots {
           })),
         });
       } catch (e) {
+        // The change IDs are new for each batch, and the server adds a batch
+        // in one transaction. Thus "duplicate" tells that an earlier try of
+        // this batch got in, with no response in time (review B.1.10).
+        const inQueue = e instanceof ApiError && e.code === 'duplicate';
         // The queue is full (too_many_queued), or the server refused the
         // batch. The next sync tries again.
-        if (e instanceof ApiError && !e.endsSession) {
+        if (!inQueue && e instanceof ApiError && !e.endsSession) {
           complete = false;
           break;
         }
-        throw e;
+        if (!inQueue) throw e;
       }
       const failed: Bytes[] = [];
       for (const x of batch) {
@@ -3599,29 +3606,56 @@ export abstract class EngineMoney extends EngineSnapshots {
       const m = e.pending ? unsent : saved;
       m.set(k, (m.get(k) ?? 0) + 1);
     }
-    const queued = new Map(
-      this.db
-        .selectObjects(
-          'select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id',
-          [ws.id]
-        )
-        .map(r => [wire.hex(readers.bytes(r.import_id)), readers.num(r.n)])
+    const counts = this.db.selectObjects(
+      "select import_id, count(*) as n, sum(action = 'create') as rows from import_queue where workspace_id = ? group by import_id",
+      [ws.id]
     );
+    const queued = new Map(
+      counts.map(r => [wire.hex(readers.bytes(r.import_id)), readers.num(r.n)])
+    );
+    const queuedRows = new Map(
+      counts.map(r => [
+        wire.hex(readers.bytes(r.import_id)),
+        readers.num(r.rows),
+      ])
+    );
+    // Each entry that the log ever had for an import, deleted ones too. The
+    // fields of a deleted entry stay (review B.1.10).
+    const logged = new Map<string, number>();
+    for (const r of ws.db.selectObjects(
+      "select value, count(*) as n from fields where field = 'import' group by value"
+    )) {
+      const v = wire.decode(readers.bytes(r.value)).v;
+      if (v instanceof Uint8Array) logged.set(wire.hex(v), readers.num(r.n));
+    }
+    const now = Date.now();
     return ws.entities('import').map(i => {
       const k = wire.hex(i.id);
       const made = ws.creator('import', i.id);
+      const rows = readers.num(i.fields.rows, 'rows');
+      const undone = readers.optNum(i.fields.undone, 'undone') ?? null;
+      const mine = (queued.get(k) ?? 0) + (unsent.get(k) ?? 0) > 0;
       return {
         id: k,
         accounts: readers
           .listOf(i.fields.accounts, readers.bytes)
           .map(a => this.accountName(ws, a)),
-        rows: readers.num(i.fields.rows, 'rows'),
+        rows,
         saved: saved.get(k) ?? 0,
         queued: queued.get(k) ?? 0,
+        queuedRows: queuedRows.get(k) ?? 0,
         unsent: unsent.get(k) ?? 0,
-        undone: readers.optNum(i.fields.undone, 'undone') ?? null,
+        undone,
         by: made ? wire.hex(made.author) : null,
         at: made?.at ?? null,
+        // A different device still sends its rows: the log has fewer than it
+        // said, in the first day (review B.1.10).
+        arriving:
+          undone === null &&
+          !mine &&
+          (logged.get(k) ?? 0) < rows &&
+          made?.at != null &&
+          now - made.at < ARRIVING_MS,
       };
     });
   }
@@ -3712,6 +3746,12 @@ export abstract class EngineMoney extends EngineSnapshots {
     const ws = await this.ws(hex);
     if (!rules.may(ws.state, this.userHex, 'import', 'update'))
       throw new Refused('your role does not let you do this', 'not_allowed');
+    const imp = (await this.imports(hex)).find(i => i.id === importId);
+    if (imp?.arriving)
+      throw new Refused(
+        'a different device sends the rows of this import now. Try again when the import is complete',
+        'import_arriving'
+      );
     const {gone} = await this.undoView(hex, importId);
     const id = wire.fromHex(importId);
     this.enqueue(ws, id, [

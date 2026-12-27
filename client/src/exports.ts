@@ -449,13 +449,28 @@ export function asDecimals(
     const cur = spec.find(x => x.name === c)?.currency;
     return cur ? t.columns.indexOf(cur) : -1;
   });
+  // The minor column of a row is for its `currency` column. It wins over the
+  // minor of the currency, because an account can have its own (review C.2.8).
+  const own = t.columns.indexOf('minor');
+  const cur = t.columns.indexOf('currency');
+  /**
+   * Give the decimal places of an amount in a row.
+   *
+   * @param r - The row.
+   * @param at - The column of the currency of the amount.
+   * @returns The decimal places.
+   */
+  const placesOf = (r: Cell[], at: number) =>
+    at === cur && own >= 0 && typeof r[own] === 'number'
+      ? r[own]
+      : minorOf(readers.str(r[at]));
   return {
     name: t.name,
     columns: keep.map(i => t.columns[i]),
     rows: t.rows.map(r =>
       keep.map(i =>
         conv[i] >= 0 && typeof r[i] === 'number' && r[conv[i]]
-          ? decimal(r[i], minorOf(readers.str(r[conv[i]])))
+          ? decimal(r[i], placesOf(r, conv[i]))
           : r[i]
       )
     ),

@@ -8,6 +8,8 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 // A request that has no answer after this time counts as offline. Thus a
 // connection that stops cannot hold the buttons of the app forever.
 export const WAIT_MS = 30_000;
+// A download that breaks continues this many times.
+const RESUME_TRIES = 3;
 // A JSON object from the server, with values that the code did not read yet.
 // Read them with check.ts.
 export type Json = Record<string, unknown>;
@@ -221,6 +223,49 @@ export class Api {
     progress: (got: number) => void = () => {},
     max = Infinity
   ): Promise<Uint8Array> {
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    // A break after some bytes continues from the next byte (review C.4).
+    for (let tries = 0; ; tries++) {
+      try {
+        got = await this.downloadPart(path, parts, got, progress, max);
+        break;
+      } catch (e) {
+        got = parts.reduce((t, p) => t + p.length, 0);
+        const lost = e instanceof ApiError && e.code === 'offline';
+        if (!lost || got === 0 || tries >= RESUME_TRIES) throw e;
+      }
+    }
+    const out = new Uint8Array(got);
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
+  }
+
+  /**
+   * Download a file from a byte, and add its parts to a list.
+   *
+   * If the server sends the full file, the list starts again.
+   *
+   * @param path - The path after /api/v1/.
+   * @param parts - The parts until now. This function adds to the list.
+   * @param from - The number of bytes in the list.
+   * @param progress - The function that gets the number of bytes until now.
+   * @param max - The most bytes to accept.
+   * @returns The number of bytes in the list at the end of the file.
+   * @throws ApiError as `download` tells. After a break, the list keeps the
+   *   bytes that came.
+   */
+  private async downloadPart(
+    path: string,
+    parts: Uint8Array[],
+    from: number,
+    progress: (got: number) => void,
+    max: number
+  ): Promise<number> {
     const stop = new AbortController();
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     /** Stop the request and the read of its body. */
@@ -234,20 +279,28 @@ export class Api {
       clearTimeout(idle);
       idle = setTimeout(end, this.wait);
     };
+    let got = from;
     try {
       let res: Response;
       try {
         res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
           credentials: 'same-origin',
           signal: stop.signal,
+          ...(from ? {headers: {Range: `bytes=${from}-`}} : {}),
         });
       } catch {
         throw new ApiError(0, 'offline');
       }
       if (res.status === 404) throw new ApiError(404, 'not_found');
       if (!res.ok || !res.body) throw await failure(res);
-      const parts: Uint8Array[] = [];
-      let got = 0;
+      const range = /^bytes (\d+)-/.exec(
+        res.headers.get('Content-Range') ?? ''
+      );
+      if (res.status !== 206 || Number(range?.[1]) !== from) {
+        // The full file: start again.
+        parts.length = 0;
+        got = 0;
+      }
       reader = res.body.getReader();
       try {
         for (;;) {
@@ -269,13 +322,7 @@ export class Api {
         if (e instanceof ApiError) throw e;
         throw new ApiError(0, 'offline');
       }
-      const out = new Uint8Array(got);
-      let at = 0;
-      for (const p of parts) {
-        out.set(p, at);
-        at += p.length;
-      }
-      return out;
+      return got;
     } finally {
       clearTimeout(idle);
     }

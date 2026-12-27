@@ -5060,6 +5060,18 @@ test(
     await spend(newspaper, 35000, '2026-12-11');
     await e.makeLive(ws, d, dec);
     await e.syncAll();
+    // A later draft that plans a head that stopped (review A.2, hypothesis).
+    const later = await e.startDraft(ws, '2027-02-01', 'Later', dec);
+    await e.planHead(ws, later, vegetables, {amount: 999900});
+    assert.deepEqual(
+      [
+        (await e.drafts(ws, dec)).drafts.find(x => x.id === later)!.changes,
+        (await e.draft(ws, later, null, dec)).changes,
+      ],
+      [0, 0],
+      'the list leaves out a head that stopped, as the page does'
+    );
+    await e.deleteDraft(ws, later);
 
     const jan = '2027-01-05';
     // Typed late: it counts in Groceries.
