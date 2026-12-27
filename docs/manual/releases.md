@@ -13,7 +13,7 @@ This page gives the work around a release: the checks before it, the steps of th
 **Steps:**
 1. If this is the first release, do the items in [Before the first release](#before-the-first-release).
 2. Make sure that CI passed on the last commit of `main`: `gh run list -b main -w CI -L 1`.
-3. Make sure that the jobs `docs` and `reproducible` passed in that run. The branch ruleset does not make them necessary ([`todo.md`](../../todo.md), "CI").
+3. Make sure that all the jobs passed in that run. The branch ruleset requires each job of CI ([`todo.md`](../../todo.md), "CI").
 4. Make sure that no pull request that must go into the release is open: `gh pr list`.
 5. Do the checks in [The checks that CI does not do](#the-checks-that-ci-does-not-do).
 6. Read the "Unreleased" section of [`CHANGELOG.md`](../../CHANGELOG.md). Make sure that it has a line for each change that users can see.

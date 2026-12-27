@@ -50,12 +50,14 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the engine of the app, and its screens for accounts, devices, households and members. Step 2 is built. Books has accounts and the main currency of each workspace, with transfers and income between the accounts. Books also has the reconciliation with the bank, with corrections, and loans with their schedules and burndowns. A household can also use an account of a member, and the Log lists all the entries, with filters and search. Work on step 3 continues. Step 3 has budget heads in groups, and spends and refunds on them (which work offline). It also has transfers of money between budget heads, the sum in Books, and months. The months show the ledger of each budget head, and the action that a target does when the budget head gets to the target. Step 3 also has an income check, with the money that stays in the month. Home shows its members: the share of each member and the money that each member gave. Home also shows the spends that come from the account of a member. Step 3 also shows which accounts hold the money of long-term budget heads. It also has the record of EMIs, the import of bank statements, and stickers. No version is released.
+> **Status:** version 0.1.0, the first release. All seven steps of the [roadmap](#roadmap) are built, and you can keep real data in it. From this version on, each change keeps your data: the database changes only with migrations, and each new version can read the data of the earlier versions ([RELEASING.md, "After the first deployment"](./RELEASING.md#after-the-first-deployment)).
 
-Tallybound keeps the money of a household in one location:
-- **Accounts,** which you reconcile with the bank.
-- **Budgets,** with monthly, yearly and long-term budget heads.
-- **Shared expenses,** which members divide between them, and then pay what they owe.
+Tallybound keeps your money in one location, for yourself or with the people that you live with:
+- **Plans:** monthly, yearly and long-term budget heads, a draft for the next month, and what-ifs.
+- **The Log:** spends, refunds, transfers and income, entries that occur again, and the import of bank statements.
+- **Books:** accounts, cards and loans, which you reconcile with the bank.
+- **Shared expenses:** the share of each member, and who owes whom.
+- **Analytics and exports:** reports, pivots, an SQL console, and exports of all your data.
 
 You run Tallybound on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. Tallybound works offline. When you are online again, it syncs.
 
