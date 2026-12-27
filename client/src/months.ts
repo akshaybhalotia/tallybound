@@ -232,7 +232,7 @@ export const nextStart = (start: string, day: Day): string =>
  * @param b - The later date.
  * @returns The days between them.
  */
-const daysBetween = (a: string, b: string) =>
+export const daysBetween = (a: string, b: string): number =>
   Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 /**
@@ -449,6 +449,9 @@ export const targetNow = (h: {
 export const flowMonth = (date: string, first: string, day: Day): string =>
   date < first ? first : monthStart(date, day);
 
+// The kinds of head that have a fixed amount for a period.
+const HEAD_PERIODS = ['monthly', 'yearly', 'years'];
+
 /**
  * Calculate what a monthly, yearly or every-few-years head gets each month.
  *
@@ -464,11 +467,20 @@ export function fixedMonth(
   amount: number,
   every = 1
 ): number | null {
-  if (kind === 'monthly') return amount;
-  if (kind === 'yearly') return Math.round(amount / 12);
-  if (kind === 'years') return Math.round(amount / (12 * every));
-  return null;
+  if (!HEAD_PERIODS.includes(kind)) return null;
+  return Math.round(amount / periodMonths(kind, every));
 }
+
+/**
+ * Give the number of months that one amount of a head is for.
+ *
+ * @param kind - The kind of the head.
+ * @param every - The number of years, for a head of the kind "years".
+ * @returns 12 for "yearly", 12 times `every` for "years", and 1 for other
+ *   kinds.
+ */
+export const periodMonths = (kind: string, every = 1): number =>
+  kind === 'yearly' ? 12 : kind === 'years' ? 12 * every : 1;
 
 /**
  * Calculate what the month of a target that starts on `start` gets.

@@ -61,6 +61,8 @@ import {
   nextStart,
   dayOf,
   addMonths,
+  daysBetween,
+  periodMonths,
   targetMonth,
   type Flow,
   type IncomeHead,
@@ -236,8 +238,7 @@ export abstract class EnginePlans extends EngineMoney {
     const day = monthDays(w);
     const next = monthName(nextStart(monthStart(today, day), day), day);
     const planned = plannedStart(next, day);
-    if (Math.round((Date.parse(planned) - Date.parse(today)) / 864e5) > 7)
-      throw new Fault('early_7_days');
+    if (daysBetween(today, planned) > 7) throw new Fault('early_7_days');
     const early = [
       ...readers.listOf(w.early ?? [], readEarly),
       {month: next, on: today},
@@ -307,7 +308,7 @@ export abstract class EnginePlans extends EngineMoney {
         : {day};
     const next = monthName(nextStart(start, day), day);
     const planned = plannedStart(next, day);
-    const away = Math.round((Date.parse(planned) - Date.parse(today)) / 864e5);
+    const away = daysBetween(today, planned);
     const undo = s?.early.find(x => x.on === today && x.month === name);
     return {
       now: setting(name),
@@ -3809,12 +3810,8 @@ export abstract class EnginePlans extends EngineMoney {
         continue;
       }
       const inOwn = h.currency === main ? n : Math.round((n * amt!) / amtMain!);
-      const amount =
-        h.kind === 'yearly'
-          ? inOwn * 12
-          : h.kind === 'years'
-            ? inOwn * 12 * (every || 2)
-            : inOwn;
+      const months = periodMonths(h.kind, every);
+      const amount = inOwn * months;
       const live = planAt(
         ws.entity('head', wire.fromHex(hid))!.fields,
         hid,
@@ -3824,16 +3821,7 @@ export abstract class EnginePlans extends EngineMoney {
       if (amount === live.amount) continue;
       await this.planHead(hex, draft, hid, {
         amount,
-        ...(h.currency === main
-          ? {}
-          : {
-              amount_main:
-                h.kind === 'monthly'
-                  ? n
-                  : h.kind === 'yearly'
-                    ? n * 12
-                    : n * 12 * (every || 2),
-            }),
+        ...(h.currency === main ? {} : {amount_main: n * months}),
       });
     }
     if (

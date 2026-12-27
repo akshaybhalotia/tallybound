@@ -623,7 +623,9 @@ function ctx(
    * @returns The entries.
    */
   const on = (a: Uint8Array) => entries.filter(([x]) => x[0] === a[0]);
+  // The rest are as in NO_CONTEXT (review C.1.25).
   return {
+    ...NO_CONTEXT,
     account: id => ACCOUNTS.get(id[0]) ?? null,
     moved: a => on(a).reduce((s, [, n]) => s + n, 0),
     firstEntry: a =>
@@ -643,19 +645,10 @@ function ctx(
     homeHead: (household, currency) =>
       household[0] === 30 && currency === 'INR' ? acct(54) : null,
     share: (head, month) => head[0] === 54 && month === '2026-11-01',
-    held: () => false,
-    holds: () => false,
-    headNamed: () => false,
     emiFor: (loan, due) =>
       loan[0] === 25 && due === '2026-11-05' ? acct(60) : null,
     importRec: id => IMPORTS.get(id[0]) ?? null,
     columnsFor: a => (a[0] === 24 ? acct(71) : null),
-    author: null,
-    isEarner: () => false,
-    settles: () => false,
-    may: () => true,
-    rule: () => null,
-    due: () => null,
     statementId: (a: Uint8Array, d: string) =>
       Uint8Array.from({length: 16}, (slot, i) =>
         i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0
