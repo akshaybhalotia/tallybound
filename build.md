@@ -2333,6 +2333,39 @@ The owner answered the decisions on 2026-12-27: 1a, 2b, 3a, 4a, 5a and 6a. This 
 - **The live `join` event goes only to earners.** The stream with no Valkey finds the waiting requests at each poll.
 - **A download continues 3 times at most.** A server that sends the full file again starts the parts again.
 
+### Structure, part 5 (the fifth review's eighth pull request)
+
+This pull request does the items of the screens that part 3 held out. The app does the same things, and its words do not change.
+
+- **C.1.7, typed results of the engine:**
+  - `records.ts` reads the fields of an entry, a budget head, an account and a group one time, with the checked readers.
+  - The engine gives these fields typed: `entryJson`, `headOut`, `accounts`, the groups of the budget and the rows of the Log. The entries of a recurring rule and the plans of a draft also have them.
+  - An entry of a list is an `EntryRow`. `entryRow()` checks its date and its amount in the engine.
+  - A test compares each typed field with the content rules. The field must be a field of its types. The rules must refuse each value of a different type.
+  - The sheets for spends, moves, EMIs, loans and opened entries use the typed fields in their types. Thus about 100 reads in the screens do not use the readers now. A type check found each of them.
+- **C.1.21, the settings wait for `app.busy`:** a save waits for a promise that `App.run()` resolves when it ends, not for a check each 50 ms.
+- **C.2.11, the palette and Analytics restate tables:** `ui/places.ts` has the main screens, the tabs and the other screens of the palette. The shell, the tabs and the palette use it.
+- **C.3 (carried), the loan helpers in the screens:** `owedAt`, `owedBefore`, `unrecorded`, `loanOf`, `paidOff` and `owedSign` are in `loan.ts`, with a Node test.
+- **C.1.6, the hand-written loads:** Books, the page of a budget head, a draft and Projection use `loadKeyed`.
+- **C.1.3, part, the entry sheet:** `entrySheet` takes its start values as one object. Before, it had 8 positional parameters.
+
+**Choices made while building (structure, part 5):**
+
+- **The engine checks the typed fields, not each screen.** A field with an incorrect type stops the call of the engine with `Malformed`. Before, the screen that read the field stopped. The content rules check these fields when a change comes, thus this occurs only with damaged data.
+- **The typed fields can be missing.** A record of an earlier version can be without a field. Thus a screen that must have a field reads it with a reader that makes sure that it is there.
+- **The typed readers are written by hand, not made from `ENTITIES`.** The rules of `ENTITIES` are functions, and TypeScript cannot make a type from them. The test makes sure that the two agree.
+
+**Held out, 2026-12-28 (part 5):**
+
+- **The other reads in the screens (about 150):**
+  - Most of them make sure that a field is there.
+  - Some read data at a trust boundary: the page, a passkey, the server, the SQL console and the words of an error.
+  - Some read a field by a name that changes.
+  - Some read records that do not have a typed shape: debts, the columns of an import and the answers of a draft.
+- **The save modes of the entry sheet (C.1.3, the ladder ×3).** Each mode saves different fields and asks different questions. A change needs tests of the sheet in a browser.
+- **The Analytics pages ×4 and the 22 danger sheets (C.1.21).** Each one has its own words and buttons. One shared sheet can change what a user sees. Thus it needs a decision about the words first.
+- **The other hand-written loads:** the SQL console keeps its data with its own key. The question of the budget about a target is not a load.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
