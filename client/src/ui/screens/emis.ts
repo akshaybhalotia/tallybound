@@ -10,14 +10,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
-import {
-  byLine,
-  type ByWhom,
-  call,
-  changedFields,
-  error,
-  offline,
-} from '../util.ts';
+import {byLine, type ByWhom, call, error, offline} from '../util.ts';
 import {inMain, isoDay, localDay} from '../words.ts';
 import {
   currencyName,
@@ -37,7 +30,7 @@ import {
 import {emiSplit, loanOf, owedBefore, unrecorded} from '../../loan.ts';
 import {may, meHex} from './entries.ts';
 import {historyLink} from './history.ts';
-import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
+import {newRepeat, repeatRows, saveEntry} from './repeat.ts';
 import * as readers from '../../check.ts';
 import type {EntryFields} from '../../records.ts';
 
@@ -317,18 +310,7 @@ export async function emiSheet(
         } else if (e?.amount_main) fields.amount_main = 0;
       }
       if (note || e?.note) fields.note = note;
-      if (e) {
-        const changed = changedFields(fields, e);
-        if (Object.keys(changed).length)
-          await call(
-            'editEntry',
-            app.current,
-            'emi',
-            readers.str(e.id, 'id'),
-            changed
-          );
-        app.closeSheet();
-      } else if (transfer) {
+      if (!e && transfer) {
         const r = await call(
           'emiFromTransfer',
           app.current,
@@ -337,14 +319,12 @@ export async function emiSheet(
         );
         if (r.deleted) app.closeSheet();
         else stillThere(app, transfer);
-      } else if (opts.confirm) {
-        await call('confirmDue', app.current, opts.confirm, fields);
-        app.closeSheet();
-      } else if (rep.on && l) {
-        await saveRepeating(app, 'emi', fields, rep);
-        app.closeSheet();
       } else {
-        await call('addEntry', app.current, 'emi', fields);
+        await saveEntry(app, 'emi', fields, {
+          edit: e && {id: readers.str(e.id, 'id'), was: e},
+          confirm: opts.confirm,
+          repeat: l ? rep : undefined,
+        });
         app.closeSheet();
       }
     });

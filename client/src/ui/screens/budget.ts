@@ -77,7 +77,7 @@ import {signedInAs} from './unlock.ts';
 import {mainCurrencySheet, pickCurrency, startAdding} from './books.ts';
 import {headlessSheet} from './imports.ts';
 import {historyLink} from './history.ts';
-import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
+import {newRepeat, repeatRows, saveEntry} from './repeat.ts';
 import {planNext, planWords} from './drafts.ts';
 import {moreSheet} from './monthday.ts';
 import {tagField, tagsToSave, usedTags} from '../tags.ts';
@@ -2275,20 +2275,11 @@ export async function spendSheet(
         else if (needed)
           throw new Error(`Add its amount in ${currencyName(main!, true)}`);
       }
-      if (e) {
-        const changed = changedFields(fields, e);
-        if (Object.keys(changed).length)
-          await call(
-            'editEntry',
-            app.current,
-            type,
-            readers.str(e.id, 'id'),
-            changed
-          );
-      } else if (preset?.confirm)
-        await call('confirmDue', app.current, preset.confirm, fields);
-      else if (rep.on) await saveRepeating(app, type, fields, rep);
-      else await call('addEntry', app.current, type, fields);
+      await saveEntry(app, type, fields, {
+        edit: e && {id: readers.str(e.id, 'id'), was: e},
+        confirm: preset?.confirm,
+        repeat: rep,
+      });
       app.closeSheet();
     });
   };
