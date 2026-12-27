@@ -18,7 +18,15 @@ import {
   sentence,
   loadKeyed,
 } from '../util.ts';
-import {isoDay, localDay, monthOf, monthWord, pct} from '../words.ts';
+import {
+  isoDay,
+  localDay,
+  monthOf,
+  monthWord,
+  pct,
+  pctField,
+  pctIn,
+} from '../words.ts';
 import {
   formatAmount,
   parseAmount,
@@ -525,7 +533,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
         .listOf(p.shares ?? [], readers.rec, 'shares')
         .map(s => [
           readers.str(s.member, 'member'),
-          String(readers.num(s.part, 'part') / 100),
+          pctField(readers.num(s.part, 'part')),
         ])
     ),
   };
@@ -569,7 +577,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
       if (h.own) {
         const shares = d.members.map(m => ({
           member: m,
-          part: Math.round(Number(v.pcts[m] ?? 0) * 100),
+          part: pctIn(v.pcts[m] ?? '0'),
         }));
         if (
           shares.some(s => !(s.part >= 0)) ||
@@ -714,7 +722,7 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
     pcts: Object.fromEntries(
       d.members.map(m => [
         m,
-        String((now.find(s => s.member === m)?.part ?? 0) / 100),
+        pctField(now.find(s => s.member === m)?.part ?? 0),
       ])
     ),
   };
@@ -736,7 +744,7 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
       const shares = d.members
         .map(m => ({
           member: m,
-          part: Math.round(Number(v.pcts[m] ?? 0) * 100),
+          part: pctIn(v.pcts[m] ?? '0'),
         }))
         .filter(s => s.part > 0);
       if (
@@ -1083,7 +1091,7 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
       const parts = v.rows.map((r, i) => ({
         name: r.name.trim(),
         amount: parseAmount(r.amount, h.minor),
-        part: v.all ? (i === 0 ? SHARES : 0) : Math.round(Number(r.pct) * 100),
+        part: v.all ? (i === 0 ? SHARES : 0) : pctIn(r.pct),
       }));
       if (parts.some(p => !p.name))
         throw new Error('Give each new head a name');
