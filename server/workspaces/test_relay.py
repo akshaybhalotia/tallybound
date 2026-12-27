@@ -472,6 +472,18 @@ class SnapshotTests(TestCase):
             got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
 
+    def test_the_list_names_each_kept_snapshot(self):
+        # A device checks an alert about a snapshot against it (review A.4).
+        self.assertEqual(
+            self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json(),
+            {"snapshot": None, "kept": []},
+        )
+        self.upload(b"x" * 100)
+        got = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()
+        self.assertEqual(
+            got["kept"], [{"seq": 2, "device_id": str(self.owner.device_id)}]
+        )
+
     def test_latest_says_when_it_was_received(self):
         self.upload(b"x" * 100)
         meta = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()["snapshot"]

@@ -1,12 +1,14 @@
 """Test the set-up, the sign-up, the sign-in and the commands of accounts."""
 
 import os
+from datetime import timedelta
 from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
-from accounts.models import ServerSettings, User
+from accounts.models import ServerSettings, SigninChallenge, User
 from tallybound import wire
 from tallybound.testing import MIN_KDF, Member, post, stale_reauth
 
@@ -191,6 +193,25 @@ class SaltAndSigninTests(TestCase):
             self.assertEqual(
                 post(c, "signin", proven).status_code, 429, "a challenge works once"
             )
+
+    def test_a_challenge_works_in_any_worker_and_ends_after_ten_minutes(self):
+        # Each worker has its own cache with no Valkey. The challenge is in the
+        # database, thus all workers find it (review A.22).
+        c = self.client_class()
+        proven = self.owner.proven_signin_payload(c)
+        cache.clear()
+        with mock.patch("accounts.views.SIGNIN_USER_LIMIT", 0):
+            self.assertEqual(post(c, "signin", proven).status_code, 200)
+            late = self.owner.proven_signin_payload(c)
+            SigninChallenge.objects.update(
+                expires_at=timezone.now() - timedelta(seconds=1)
+            )
+            self.assertEqual(post(c, "signin", late).status_code, 429)
+        self.assertEqual(post(c, "salt", {"username": "someone-else"}).status_code, 200)
+        self.assertFalse(
+            SigninChallenge.objects.filter(expires_at__lt=timezone.now()).exists(),
+            "a new salt removes the challenges that ended",
+        )
 
     def test_me_needs_a_session(self):
         self.assertEqual(self.client_class().get("/api/v1/me").status_code, 401)

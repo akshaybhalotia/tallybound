@@ -193,6 +193,30 @@ class KeyCommitmentTests(SimpleTestCase):
         )
 
 
+class SnapshotAndSigninTests(SimpleTestCase):
+    """Test the bytes that devices sign for a snapshot and at sign-in (review
+    A.14)."""
+
+    def test_snapshot_signing_input(self):
+        v = VECTORS["snapshot"]
+        got = wire.snapshot_signing_input(
+            bytes.fromhex(v["workspace_id"]),
+            v["seq"],
+            v["epoch"],
+            bytes.fromhex(v["blob_hash"]),
+        )
+        self.assertEqual(got.hex(), v["signing_input"])
+
+    def test_signin_device_signing_input(self):
+        v = VECTORS["signin_device"]
+        got = wire.signin_device_signing_input(
+            bytes.fromhex(v["challenge"]),
+            bytes.fromhex(v["device_id"]),
+            v["username"],
+        )
+        self.assertEqual(got.hex(), v["signing_input"])
+
+
 class MacTests(SimpleTestCase):
     """Test the join proof and the MAC of a pairing."""
 

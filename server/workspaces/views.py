@@ -638,17 +638,22 @@ def snapshots(request, workspace_id):
 
     :param request: The request.
     :param workspace_id: The ID of the workspace.
-    :returns: For GET, the metadata of the last snapshot, or None. For POST,
-        the ``seq`` of the snapshot.
+    :returns: For GET, the metadata of the last snapshot, or None, and the
+        seq and device of each kept snapshot. For POST, the ``seq`` of the
+        snapshot.
     :raises ApiError: If a header is missing or bad, or if the device or the
         user cannot send snapshots. Also if the file is not correct.
     """
     m = _membership(request, workspace_id)
     if request.method == "GET":
-        s = Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq").first()
-        if not s:
-            return {"snapshot": None}
+        kept = list(Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq"))
+        if not kept:
+            return {"snapshot": None, "kept": []}
+        s = kept[0]
         return {
+            # A device checks an alert about a snapshot against this list
+            # (review A.4).
+            "kept": [{"seq": k.seq, "device_id": str(k.device_id)} for k in kept],
             "snapshot": {
                 "seq": s.seq,
                 "epoch": s.epoch,
@@ -657,7 +662,7 @@ def snapshots(request, workspace_id):
                 "hash": wire.b64e(bytes(s.blob_hash)),
                 "signature": wire.b64e(bytes(s.signature)),
                 "made_at": int(s.created_at.timestamp() * 1000),
-            }
+            },
         }
     try:
         seq, epoch = (

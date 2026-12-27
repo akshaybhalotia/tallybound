@@ -4,7 +4,6 @@ and the pages of the app."""
 from django.conf import settings
 from django.db import connection
 from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
-from django.utils import timezone
 
 from accounts.devices import current_device
 
@@ -34,29 +33,17 @@ def status(request):
     ``/api/v1/health`` stays public and gives only ``ok``.
 
     :param request: The request.
-    :returns: The build, the image, the start time and the uptime, the last 20
-        deployments, the hashes of the app files and the last migrations.
+    :returns: The build, the image, the hashes of the app files and the last
+        migrations. The deployments are in ``server_report`` (review A.12).
     """
     current_device(request)
-    from accounts.models import ServerVersion
-
-    b, since = about.build(), about.started()
+    b = about.build()
     return {
         "ok": True,
         "version": b["version"],
         "commit": b["commit"],
         "built": b["built"],
         "image": about.image(),
-        "started": since.isoformat(),
-        "uptime_s": int((timezone.now() - since).total_seconds()),
-        "deployments": [
-            {
-                "version": v.version,
-                "commit": v.commit or None,
-                "first_started": v.first_started.isoformat(),
-            }
-            for v in ServerVersion.objects.order_by("-first_started")[:20]
-        ],
         "client_sha256": about.client_sha256(),
         "sw_sha256": about.sw_sha256(),
         "migrations": about.migrations(),

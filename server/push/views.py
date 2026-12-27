@@ -2,11 +2,12 @@
 
 import uuid
 
+from django.core.cache import cache
 from django.db import transaction
 
 from accounts.devices import current_device
 from tallybound import wire
-from tallybound.http import ApiError, api, field, from_ms, rate_limit
+from tallybound.http import ApiError, api, count_attempt, field, from_ms
 from workspaces.models import Membership, QueuedChange
 
 from . import vapid
@@ -17,6 +18,9 @@ from .models import PushSubscription, Reminder
 MAX_SEALED = 2048
 # The limit is for each person that sends, for reminders to other persons.
 MAX_REMINDERS_AN_HOUR = 30
+# A reminder for a queued change goes near the time that the server adds the
+# change to the log (review A.16).
+LINKED_SLACK_MS = 3_600_000
 # This limit is for the reminders from a user to the same user that the
 # server did not send yet. A device writes them 60 days before, thus there
 # is no limit for each hour (step 4, PR 4).
@@ -119,18 +123,10 @@ def reminders(request):
                 if item.get("change_id") is not None
                 else None
             )
-            queued = QueuedChange.objects.filter(
-                workspace_id=ws, change_id=change_id, author=request.user.id
-            )
-            if change_id and not queued.exists():
-                raise ApiError(
-                    400,
-                    "bad_field",
-                    f"reminder {i}: the queue has no change of yours with that id",
-                    index=i,
-                )
-            counted += recipient != request.user.id and not change_id
             reminder_id = ids[i]
+            if change_id:
+                _check_linked(request.user.id, ws, change_id, recipient, i, item)
+            counted += recipient != request.user.id and not change_id
             if reminder_id in taken:
                 raise ApiError(
                     409,
@@ -150,15 +146,18 @@ def reminders(request):
                     "change_id": change_id,
                 },
             )
-        # Count the reminders after all the checks (review A.19). If the
-        # request is more than the limit, the transaction does not commit.
-        for _ in range(counted):
-            rate_limit(
-                "reminders-sender",
-                str(request.user.id),
-                limit=MAX_REMINDERS_AN_HOUR,
-                window_seconds=3600,
-            )
+        # Count the reminders after all the checks (review A.19). A request
+        # that is more than the limit stores nothing and uses up nothing. The
+        # count goes up only after the reminders are stored (review B.1.6).
+        if counted:
+            used = cache.get(f"rl:reminders-sender:{request.user.id}", 0)
+            if used + counted > MAX_REMINDERS_AN_HOUR:
+                raise ApiError(
+                    429,
+                    "too_many_attempts",
+                    "You tried too many times. Try again after some minutes.",
+                )
+
         own = Reminder.objects.filter(
             created_by=request.user, recipient=request.user, sent_at__isnull=True
         ).count()
@@ -169,7 +168,52 @@ def reminders(request):
                 f"a maximum of {MAX_OWN_WAITING} reminders to you can wait in "
                 "the queue",
             )
+    for _ in range(counted):
+        count_attempt("reminders-sender", str(request.user.id), 3600)
     return {"ok": True, "count": len(items)}
+
+
+def _check_linked(user_id, ws, change_id, recipient, i, item):
+    """Check a reminder for a queued change (review A.16).
+
+    The change must be a queued change of the user. The ID of the reminder
+    comes from the change and the recipient, thus there is one reminder for
+    each. It goes near the time that the server adds the change to the log.
+
+    :param user_id: The user that sends the reminder.
+    :param ws: The ID of the workspace.
+    :param change_id: The ID of the queued change.
+    :param recipient: The user that gets the reminder.
+    :param i: The index of the reminder in the request.
+    :param item: The reminder, as sent.
+    :raises ApiError: ``bad_field`` (400) if a check fails.
+    """
+    queued = QueuedChange.objects.filter(
+        workspace_id=ws, change_id=change_id, author=user_id
+    ).first()
+    if not queued:
+        raise ApiError(
+            400,
+            "bad_field",
+            f"reminder {i}: the queue has no change of yours with that id",
+            index=i,
+        )
+    want = uuid.UUID(bytes=wire.blake2b(change_id.bytes + recipient.bytes, size=16))
+    if field(item, "id", uuid.UUID) != want:
+        raise ApiError(
+            400,
+            "bad_field",
+            f"reminder {i}: the id must come from the change and the recipient",
+            index=i,
+        )
+    release = queued.release_at.timestamp() * 1000
+    if abs(field(item, "send_at", int) - release) > LINKED_SLACK_MS:
+        raise ApiError(
+            400,
+            "bad_field",
+            f"reminder {i}: send_at must be near the time of the change",
+            index=i,
+        )
 
 
 @api(methods=("POST",))

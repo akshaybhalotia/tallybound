@@ -204,7 +204,7 @@ DATABASES = {
 
 # The server keeps a hash of the sign-in half of the stretched password
 # (protocol.md). It does not keep the password.
-PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
+PASSWORD_HASHERS = ["accounts.hashers.LimitedArgon2Hasher"]
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 183  # approximately 6 months without use
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_HTTPONLY = True

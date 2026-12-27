@@ -152,7 +152,7 @@ test('the app loads under the CSP', async ({profile}) => {
   expect(csp).toEqual([]);
 });
 
-test("what's running: refused signed out; signed in, the version, when this server started and the app's files' hash", async ({
+test("what's running: refused signed out; signed in, the version and the app's files' hash, but not when this server started", async ({
   profile,
   browserName,
 }) => {
@@ -165,9 +165,10 @@ test("what's running: refused signed out; signed in, the version, when this serv
   await signUp(page, 'status', browserName);
   const s = await (await page.request.get('/api/v1/status')).json();
   expect(s).toMatchObject({ok: true, version: 'dev', image: null});
-  // bin/e2e starts the server as the image does.
-  expect(s.deployments[0]).toMatchObject({version: 'dev'});
-  expect(s.uptime_s).toBeGreaterThanOrEqual(0);
+  // These help an attacker more than a device (review A.12).
+  expect(s).not.toHaveProperty('deployments');
+  expect(s).not.toHaveProperty('uptime_s');
+  expect(s).not.toHaveProperty('started');
   expect(s.client_sha256).toMatch(/^[0-9a-f]{64}$/);
 });
 

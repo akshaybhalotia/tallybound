@@ -123,7 +123,7 @@ class ServerSettings(models.Model):
 class ServerVersion(models.Model):
     """Keep each version that this server used, and the first start of each.
 
-    These rows are the deployments of the server, for ``/api/v1/status``.
+    These rows are the deployments of the server, for ``server_report``.
     """
 
     version = models.CharField(max_length=64)
@@ -234,3 +234,19 @@ class Passkey(models.Model):
     def __str__(self) -> str:
         """Show the passkey and its user by ID. Do not show the name."""
         return f"Passkey {self.pk} of user {self.user_id}"
+
+
+class SigninChallenge(models.Model):
+    """Keep a sign-in challenge from ``salt`` until a device uses it.
+
+    The challenge is in the database, not in the cache. Thus every worker of
+    the server finds it, also with no Valkey (review A.22).
+    """
+
+    challenge = models.BinaryField(primary_key=True, max_length=32)
+    username = models.CharField(max_length=150)
+    expires_at = models.DateTimeField(db_index=True)
+
+    def __str__(self) -> str:
+        """Show the username and the end of the challenge."""
+        return f"{self.username} until {self.expires_at:%Y-%m-%d %H:%M}"
