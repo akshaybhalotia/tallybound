@@ -9,6 +9,7 @@ import {
   call,
   copyText,
   day,
+  deviceWord,
   error,
   loadOnce,
   screenState,
@@ -171,6 +172,20 @@ export function changes(app: App): TemplateResult {
       v.items = await call('attention');
       await app.refresh();
     });
+  /**
+   * Ask before all the changes go from the list (review B.1.8).
+   *
+   * @returns Nothing. The sheet opens.
+   */
+  const confirmAll = () =>
+    app.openSheet(
+      () => html`<h2 class="title small">Dismiss all ${items.length} changes?</h2>
+        <p class="dim">They go from this list on this ${deviceWord()}. This does not change your data or the data of other members.</p>
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill danger" ?disabled=${app.busy} @click=${async () => {
+          if (await dismiss()) app.closeSheet();
+        }}>Dismiss all</button></div>`
+    );
   if (v.items && !items.length)
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing to review</h1><p>Every change you made counted.</p><a class="pill quiet" href="/">Back</a></div>`;
   return html`<h1 class="title">Changes that did not count</h1>
@@ -182,5 +197,5 @@ export function changes(app: App): TemplateResult {
       <button class="link" @click=${() => dismiss(a.id)}>Dismiss</button></div>`
     )}</div>
     ${error(app.error)}
-    ${items.length ? html`<button class="pill quiet wide" ?disabled=${app.busy} @click=${() => dismiss()}>Dismiss all</button>` : nothing}`;
+    ${items.length ? html`<button class="pill quiet wide" ?disabled=${app.busy} @click=${() => confirmAll()}>Dismiss all</button>` : nothing}`;
 }

@@ -381,6 +381,14 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     const t = v.table!;
     const c = v.cols!;
     const one = v.chosen.length === 1 ? byId(v.chosen[0]) : null;
+    // One account for each name, the chosen accounts first. The decimals and
+    // the account of a row then agree (review B.1.10).
+    const named = new Map<string, (typeof accounts)[number]>();
+    for (const a of [
+      ...accounts.filter(x => v.chosen.includes(x.id)),
+      ...accounts,
+    ])
+      if (!named.has(a.name.toLowerCase())) named.set(a.name.toLowerCase(), a);
     /**
      * Get the number of decimal places of the account that has a name.
      *
@@ -390,8 +398,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
      * @returns The number of decimal places, or 2 if no account has the name.
      */
     const minorNamed = (name: string) =>
-      accounts.find(a => a.name.toLowerCase() === name.toLowerCase())?.minor ??
-      2;
+      named.get(name.toLowerCase())?.minor ?? 2;
     const {rows, skipped} = readRows(t, c, one ? one.minor : minorNamed);
     // The currency of the file, if its amounts show it (17a).
     const amountCols = ['out', 'in', 'amount']
@@ -408,7 +415,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       app.requestUpdate();
       return;
     }
-    const nameOf = new Map(accounts.map(a => [a.name.toLowerCase(), a.id]));
+    const nameOf = new Map([...named].map(([n, a]) => [n, a.id]));
     const heads = view.heads;
     /**
      * Find the budget head that has a name.
@@ -874,7 +881,7 @@ export function importNotice(
   const [saved, rows] = waiting.reduce<[number, number]>(
     ([s, r], i) =>
       i.undone === null
-        ? [s + Math.max(0, i.rows - i.queued - i.unsent), r + i.rows]
+        ? [s + Math.max(0, i.rows - i.queuedRows - i.unsent), r + i.rows]
         : [s + i.saved, r + i.queued + i.saved],
     [0, 0]
   );
@@ -883,14 +890,14 @@ export function importNotice(
 }
 
 /**
- * Tell if this device still sends the rows of an import.
+ * Tell if the rows of an import still come, from this device or another.
  *
  * @param imp - The import, or `undefined`.
  * @returns `true` if the import is not undone, and this device has rows of it
- *   in the queue or not sent.
+ *   in the queue or not sent, or another device still sends them.
  */
 export const importing = (imp: ImportRec | undefined): boolean =>
-  !!imp && imp.undone === null && imp.queued + imp.unsent > 0;
+  !!imp && imp.undone === null && (imp.queued + imp.unsent > 0 || imp.arriving);
 
 /**
  * Give the title of the row of the Log for an import.
@@ -905,11 +912,15 @@ export function importTitle(r: ImportRow, imp: ImportRec | undefined): string {
   const into = readers.listOf(r.accountNames, readers.str).join(' and ');
   if (r.action === 'update') return `Undid an import into ${into}`;
   const n = readers.num(r.fields.rows).toLocaleString('en-IN');
-  // The title says "Importing" only while this device has its rows in the
-  // queue or not sent. Entries that a user deleted since then do not count
-  // (review A.23).
-  if (imp && importing(imp))
-    return `Importing into ${into}: ${Math.max(0, imp.rows - imp.queued - imp.unsent).toLocaleString('en-IN')} of ${n} entries so far`;
+  // The title says "Importing" only while rows still come (review A.23). From
+  // another device, the count is the rows that came (review B.1.10).
+  if (imp && importing(imp)) {
+    const got =
+      imp.queued + imp.unsent > 0
+        ? imp.rows - imp.queuedRows - imp.unsent
+        : imp.saved;
+    return `Importing into ${into}: ${Math.max(0, got).toLocaleString('en-IN')} of ${n} entries so far`;
+  }
   return `Imported ${n} ${r.fields.rows === 1 ? 'entry' : 'entries'} into ${into}`;
 }
 

@@ -1301,10 +1301,14 @@ export type ImportSummary = {
   rows: number;
   saved: number;
   queued: number;
+  // The rows in the queue, without the deletes of joined entries.
+  queuedRows: number;
   unsent: number;
   undone: number | null;
   by: string | null;
   at: number | null;
+  // True if rows can still come from a different device (review B.1.10).
+  arriving: boolean;
 };
 
 /** The value that Engine.undoView gives. */

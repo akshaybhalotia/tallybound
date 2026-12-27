@@ -133,3 +133,33 @@ test('a download stops past its size, or when no bytes come in time; errors keep
     {code: 'not_found'}
   );
 });
+
+test('a download that breaks continues from the next byte (review C.4)', async () => {
+  const asked: Array<string | null> = [];
+  let n = 0;
+  const api = new Api(
+    async (url, init) => {
+      assert.equal(url, '/api/v1/x');
+      const range = new Headers(init?.headers).get('Range');
+      asked.push(range);
+      // The first try stops after 20 bytes. Then the rest comes with 206.
+      if (n++ === 0) return new Response(body(2, true));
+      return new Response(body(1), {
+        status: 206,
+        headers: {'Content-Range': 'bytes 20-29/30'},
+      });
+    },
+    '',
+    30
+  );
+  assert.equal((await api.download('x')).length, 30);
+  assert.deepEqual(asked, [null, 'bytes=20-']);
+  // A server that sends the full file again: the parts start again.
+  let m = 0;
+  const full = new Api(
+    async () => new Response(m++ === 0 ? body(2, true) : body(3)),
+    '',
+    30
+  );
+  assert.equal((await full.download('x')).length, 30);
+});

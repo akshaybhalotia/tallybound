@@ -109,6 +109,21 @@ function signOutDevice(app: App, d: Device): void {
  * @param d - The device.
  */
 function reportLost(app: App, d: Device): void {
+  // An account with passkeys only confirms with a passkey (D7, review B.1.9).
+  void call('hasPassword').then(
+    has => openLost(app, d, has),
+    () => openLost(app, d, true)
+  );
+}
+
+/**
+ * Show the sheet that reports a device lost.
+ *
+ * @param app - The app.
+ * @param d - The device.
+ * @param withPassword - True if the account has a password to type.
+ */
+function openLost(app: App, d: Device, withPassword: boolean): void {
   app.openSheet(() => {
     /**
      * Report the device lost with the password in the form.
@@ -121,28 +136,35 @@ function reportLost(app: App, d: Device): void {
      */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const password = readers.str(
-        new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
-          'password'
-        ),
-        'password'
+      const password = withPassword
+        ? readers.str(
+            new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+              'password'
+            ),
+            'password'
+          )
+        : undefined;
+      void app.run(
+        async () => {
+          const code = readers.str(
+            await call('revokeDevice', d.id, true, password),
+            'code'
+          );
+          await load(app);
+          app.openSheet(() =>
+            codeSheet(app, code, 'Your new recovery code', true)
+          );
+        },
+        withPassword
+          ? 'Type your password to report a device lost.'
+          : 'Confirm with a passkey to report a device lost.'
       );
-      void app.run(async () => {
-        const code = readers.str(
-          await call('revokeDevice', d.id, true, password),
-          'code'
-        );
-        await load(app);
-        app.openSheet(() =>
-          codeSheet(app, code, 'Your new recovery code', true)
-        );
-      }, 'Type your password to report a device lost.');
     };
     return html`<h2 class="title small">Report ${d.name} lost?</h2>
       <p>Tallybound signs it out immediately. Tallybound also replaces your keys, and each of your workspaces gets new keys. Thus, the device cannot read the data that members add after this.</p>
       <p class="dim">What it saved before stays on it. Your other devices will ask you to unlock them again, and you will get a new recovery code.</p>
       <form @submit=${submit} novalidate>
-        <div class="group"><label class="field"><span>Your password, to lock your new keys</span><input name="password" type="password" autocomplete="current-password" required autofocus></label></div>
+        ${withPassword ? html`<div class="group"><label class="field"><span>Your password, to lock your new keys</span><input name="password" type="password" autocomplete="current-password" required autofocus></label></div>` : html`<p class="dim">Your account has no password. Tallybound asks you to confirm with a passkey.</p>`}
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill danger" ?disabled=${app.busy}>${app.busy ? 'Replacing keys…' : 'Report lost and replace keys'}</button></div>
       </form>`;

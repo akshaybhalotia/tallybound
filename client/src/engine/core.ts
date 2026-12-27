@@ -104,6 +104,9 @@ import {
 } from './shared.ts';
 import type {Engine} from '../engine.ts';
 
+// Without a live hint, a sync asks for the join requests at most this often.
+const JOIN_ASK_MS = 10 * 60_000;
+
 /**
  * The core of the engine: the device, the session, the workspaces, sync and the control entries.
  */
@@ -180,6 +183,10 @@ export abstract class EngineCore {
   private waiting = new Map<string, Promise<void>>();
   // The data that each top-up ran on the last time (review C.4.1).
   private toppedUp = new Map<string, string>();
+  // The workspaces where a join request can wait, and when this device last
+  // asked. A save does not ask each time (review C.4).
+  private joinHint = new Set<string>();
+  private joinAsked = new Map<string, number>();
   protected currencyMemo = new WeakMap<
     Workspace,
     {key: string; map: Map<string, string>}
@@ -1364,6 +1371,10 @@ export abstract class EngineCore {
    * It returns the changes that it still cannot send (for example, offline).
    * Then it erases nothing, unless `erase` is set. The page asks first.
    *
+   * A sign-out or a lost report of another device that did not finish is in
+   * the list too, with the entity type "device" and no workspace. Only this
+   * device can finish it (review B.1.7).
+   *
    * @param erase - True to sign out and erase the changes that it cannot send.
    * @returns The changes that it cannot send, or an empty list after the
    *   sign-out.
@@ -1377,12 +1388,20 @@ export abstract class EngineCore {
     const unsent = this.db.selectObjects(
       'select workspace_id, entity_type, action from outbox order by id'
     );
-    if (unsent.length && !erase)
-      return unsent.map(r => ({
-        workspace_id: wire.hex(readers.bytes(r.workspace_id)),
-        entity_type: readers.str(r.entity_type, 'entity_type'),
-        action: readers.str(r.action, 'action'),
-      }));
+    const revoking = this.db.selectObjects('select lost from revoking');
+    if ((unsent.length || revoking.length) && !erase)
+      return [
+        ...unsent.map(r => ({
+          workspace_id: wire.hex(readers.bytes(r.workspace_id)),
+          entity_type: readers.str(r.entity_type, 'entity_type'),
+          action: readers.str(r.action, 'action'),
+        })),
+        ...revoking.map(r => ({
+          workspace_id: '',
+          entity_type: 'device',
+          action: r.lost ? 'lost' : 'sign_out',
+        })),
+      ];
     // Send no alerts to a browser where no one is signed in.
     await this.removePushSubscription().catch(() => {});
     await this.api.post('signout').catch(() => {});
@@ -1400,6 +1419,8 @@ export abstract class EngineCore {
     await this.storage.wipe();
     this.workspaces.clear();
     this.toppedUp.clear();
+    this.joinHint.clear();
+    this.joinAsked.clear();
     this.account = null;
     this.lastMe = null;
     this.copied.clear();
@@ -1446,6 +1467,18 @@ export abstract class EngineCore {
   }
 
   /**
+   * Tell if the account has a password.
+   *
+   * An account with passkeys only confirms "Report lost" with a passkey (D7).
+   *
+   * @returns True if the account has a password.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
+  async hasPassword(): Promise<boolean> {
+    return (await this.get('me')).has_password !== false;
+  }
+
+  /**
    * Revoke another of your devices (after a reauth).
    *
    * If the device is lost or stolen, the keys of the account are also replaced
@@ -1475,6 +1508,8 @@ export abstract class EngineCore {
         : null;
     if (lost && !passwordKey && (await this.get('me')).has_password)
       throw new Fault('password_for_keys');
+    // With no password, a recent passkey check confirms it (D7, review B.1.9).
+    if (lost && !passwordKey) this.requireReauth();
     // The device stays in the list, with Finish, until all the steps are done.
     // It gets its name while the server still lists it.
     // A retry keeps that name.
@@ -2811,6 +2846,8 @@ export abstract class EngineCore {
     const rows = this.db.selectObjects(
       "select id from workspaces where status = 'ok'"
     );
+    // A full sync asks for the join requests too.
+    for (const r of rows) this.joinHint.add(wire.hex(readers.bytes(r.id)));
     const results = await Promise.allSettled(
       rows.map(r => this.sync(wire.hex(readers.bytes(r.id))))
     ); // All at the same time.
@@ -3084,6 +3121,24 @@ export abstract class EngineCore {
         {name: this.account!.username},
         false
       ); // A profile from before stays, if the member is let in again.
+    // An error that is not from the server waits until the push is done.
+    // Thus, it does not stop a rotation that is due or the push (review
+    // B.1.10).
+    let later: unknown = null;
+    /**
+     * Run an earner's step, and keep an error that is not from the server.
+     *
+     * @param step - The step.
+     * @throws ApiError if the session ends.
+     */
+    const earnerStep = async (step: () => Promise<void>) => {
+      try {
+        await tolerate(step);
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        later ??= e;
+      }
+    };
     if (rules.isEarner(ws.state, this.userHex)) {
       // The device of another earner can do the same steps at the same time.
       // Thus, a failure here must not delay the changes of this device.
@@ -3091,14 +3146,19 @@ export abstract class EngineCore {
       // Thus, a failed admission never delays a rotation that is due.
       if (
         ws.state.kind === 'household' &&
-        [...ws.state.invites.values()].some(inviteOpen)
-      )
-        await tolerate(() => this.admitWaiting(ws));
-      if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
+        [...ws.state.invites.values()].some(inviteOpen) &&
+        (this.joinHint.delete(hex) ||
+          Date.now() - (this.joinAsked.get(hex) ?? 0) >= JOIN_ASK_MS)
+      ) {
+        this.joinAsked.set(hex, Date.now());
+        await earnerStep(() => this.admitWaiting(ws));
+      }
+      if (ws.state.rotationDue) await earnerStep(() => this.rotate(hex, true));
     }
     await this.push(ws);
     this.snapshotLater(ws);
     this.checkLater(ws);
+    if (later) throw later;
   }
 
   /**
@@ -4183,10 +4243,16 @@ export abstract class EngineCore {
   async live(signal: AbortSignal): Promise<void> {
     await this.call(() =>
       this.api.events(signal, (event, data) => {
-        if (event !== 'seq') return;
+        if (event !== 'seq' && event !== 'join') return;
         const hex = wire.hex(
           f.uuidBytes(readers.str(data.workspace_id, 'workspace_id'))
         );
+        if (event === 'join') {
+          // A join request came: the next sync asks for it (review C.4).
+          this.joinHint.add(hex);
+          if (this.workspaces.has(hex)) void this.sync(hex).catch(() => {});
+          return;
+        }
         const last = readers.num(data.last_seq, 'last_seq');
         const ws = this.workspaces.get(hex);
         if (

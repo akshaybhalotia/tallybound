@@ -561,6 +561,7 @@ function logRow(
                 by: r.by,
                 at: r.at,
                 byName: names[r.by ?? '']?.name,
+                byIsUsername: names[r.by ?? '']?.username,
               })
           : r.action === 'delete' && RESTORABLE.includes(r.type) && !r.unsent
             ? // The history of the record, which ends with "Restore".
@@ -642,11 +643,15 @@ function describe(
 ): Words {
   if (r.type === 'rule') return ruleWords(r, who(r.by));
   const out = describeEntry(r, accounts, heads, who, roles, app);
-  if (r.repeat && r.action === 'create' && out.meta)
+  // The name is found as text, because a name can hold a "." (review C.1.16).
+  if (r.repeat && r.action === 'create' && out.meta) {
+    const rule = r.repeat;
     out.meta = out.meta.replace(
-      /, added by [^.]*/,
-      `, repeating: ${ruleName(r.repeat)}. ${r.repeat.ask ? `Confirmed by ${who(r.by)}` : 'Posted by itself'}`
+      `, added by ${who(r.by)}`,
+      () =>
+        `, repeating: ${ruleName(rule)}. ${rule.ask ? `Confirmed by ${who(r.by)}` : 'Posted by itself'}`
     );
+  }
   return out;
 }
 
