@@ -24,7 +24,12 @@ import {Fault} from '../src/faults.ts';
 import {faultWords, keptWords} from '../src/ui/words.ts';
 import type {Engine} from '../src/engine.ts';
 
-// Check that an error is a fault whose words match (review C.3.6).
+/**
+ * Make a check that an error is a fault whose words match (review C.3.6).
+ *
+ * @param re - The words to find.
+ * @returns The check, for `assert.rejects`.
+ */
 const said =
   (re: RegExp) =>
   (e: unknown): boolean => {
