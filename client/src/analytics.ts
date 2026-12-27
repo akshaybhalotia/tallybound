@@ -192,6 +192,63 @@ export const yearsOf = (months: string[]): string[] => [
   ...new Set(months.map(m => m.slice(0, 4))),
 ];
 
+/** The money of monthly heads over a month or a year, for over and under. */
+export interface OverUnder {
+  key: string;
+  got: number;
+  spent: number;
+  under: number;
+}
+
+/**
+ * Add the totals of monthly heads by month or by year, and over all of them
+ * (review C.1.14).
+ *
+ * @param t - The totals of each month.
+ * @param months - The months, as "YYYY-MM".
+ * @param byYear - True to add the months of each calendar year.
+ * @returns A sum for each month or year, with the month or the year as `key`,
+ *   and the sum of all of them.
+ */
+export function overUnder(
+  t: Totals[],
+  months: string[],
+  byYear: boolean
+): {span: OverUnder[]; all: Omit<OverUnder, 'key'>} {
+  const span = byYear
+    ? yearsOf(months).map(y => {
+        const idx = months.flatMap((m, i) => (m.startsWith(y) ? [i] : []));
+        /**
+         * Add one total for all the months of the year.
+         *
+         * @param k - The name of the total.
+         * @returns The sum.
+         */
+        const sum = (k: keyof Totals) => idx.reduce((s, i) => s + t[i][k], 0);
+        return {
+          key: y,
+          got: sum('monthlyGot'),
+          spent: sum('monthlySpent'),
+          under: sum('under'),
+        };
+      })
+    : months.map((m, i) => ({
+        key: m,
+        got: t[i].monthlyGot,
+        spent: t[i].monthlySpent,
+        under: t[i].under,
+      }));
+  const all = span.reduce(
+    (s, x) => ({
+      got: s.got + x.got,
+      spent: s.spent + x.spent,
+      under: s.under + x.under,
+    }),
+    {got: 0, spent: 0, under: 0}
+  );
+  return {span, all};
+}
+
 // --- Step 6, part 2: tags and pivots ---
 
 // The rows, the columns and the figure of a pivot (6a, round 2 4a, 13a). A row
