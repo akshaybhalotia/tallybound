@@ -202,7 +202,7 @@ async function load(app: App): Promise<void> {
         name: a.name,
         currency: a.currency,
         minor: a.minor,
-        lentTo: readers.optStr(a.lent_to, 'lent_to'),
+        lentTo: a.lent_to,
       })),
       ...members.map(m => ({...m, name: m.label})),
     ]; // the accounts of members, with the names that Home gives them

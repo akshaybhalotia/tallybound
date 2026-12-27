@@ -81,7 +81,7 @@ const accountId = (app: App) => app.path.split('/')[2];
  * @returns The entries, each with its date as text.
  */
 const datedEntries = (rec: ReconcileView) =>
-  rec.entries.map(e => ({...e, date: readers.str(e.date, 'date')}));
+  rec.entries.map(e => ({...e, date: e.date}));
 /** An entry since the account last balanced, with its date read. */
 type Dated = ReturnType<typeof datedEntries>[number];
 
@@ -267,7 +267,7 @@ export function reconcile(app: App): TemplateResult {
       v.saved = {date: v.date, bank};
     });
   const corrections = a.corrections;
-  const lentTo = readers.optStr(a.lent_to, 'lent_to');
+  const lentTo = a.lent_to;
   return html`<a class="back" href="/books/${a.id}"><ib-icon name="back"></ib-icon>${a.name}</a>
     <h1 class="title">Reconcile</h1>
     <div class="rec-sum">
@@ -333,7 +333,7 @@ function changedPanel(
   const line = (c: Changed) => {
     if (c.change === 'opening')
       return html`The starting balance was ${amt(money(c.was))} and is now ${amt(money(c.now))}: changed by ${who(c)} ${when(c)}.`;
-    const date = readers.str(c.date, 'date');
+    const date = c.date;
     if (c.change === 'deleted')
       return html`${entryTitle(c)}, ${amt(signed(c.was))}, ${isoDay(date)}, was deleted by ${who(c)} ${when(c)}.`;
     if (c.change === 'added')

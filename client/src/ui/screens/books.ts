@@ -161,7 +161,7 @@ const state = screenState<State>(() => ({}));
  * @returns The date.
  * @throws `Malformed` if the date is not text.
  */
-const dateOf = (e: Entry): string => readers.str(e.date, 'date');
+const dateOf = (e: Entry): string => e.date;
 /**
  * Read the value of a field: an input or a select.
  *
@@ -899,7 +899,7 @@ function stopSheet(app: App, a: Account, h: Sharing): void {
  */
 function copySheet(app: App, a: RowAccount, e: Entry): void {
   const where = readers.str(e.where);
-  const said = readers.optStr(e.kind, 'kind') ?? 'transfer';
+  const said = e.kind ?? 'transfer';
   const kind = said === 'spend' || said === 'refund' ? said : 'transfer';
   const household = readers.str(e.household, 'household');
   const home = app.workspaces.find(
@@ -933,9 +933,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
           : spendSheet(app, kind, it));
     });
   const recorder =
-    e.recorded_by === meHex(app)
-      ? 'you'
-      : (readers.optStr(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
+    e.recorded_by === meHex(app) ? 'you' : (e.recorded_by_name ?? 'someone');
   const recorderCap = recorder === 'you' ? 'You' : recorder;
   const date = isoDay(dateOf(e));
   // A spend or a refund (version 9) shows the text of the drawing. It has no
@@ -956,7 +954,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
     () => html`<h2 class="title small">${movedTitle(e.moved, where)}</h2>
     <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
     <div class="group">
-      <div class="kvb"><b>${e.moved < 0 ? 'Into' : 'From'}</b><span>${readers.optStr(e.other, 'other')}, in ${where}</span></div>
+      <div class="kvb"><b>${e.moved < 0 ? 'Into' : 'From'}</b><span>${e.other}, in ${where}</span></div>
       <div class="kvb"><b>When</b><span>${date}</span></div>
       <div class="kvb"><b>Recorded</b><span>In ${where} by ${recorder}</span></div>
     </div>
@@ -1021,9 +1019,7 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
     : '';
   if (e.type === 'moved') {
     const recorder =
-      e.recorded_by === me
-        ? 'you'
-        : (readers.optStr(e.recorded_by_name, 'recorded_by_name') ?? 'someone');
+      e.recorded_by === me ? 'you' : (e.recorded_by_name ?? 'someone');
     const copy = html`<span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
       <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.kind === 'spend' || e.kind === 'refund' ? copyHead(e) : `${e.moved < 0 ? 'Into' : 'From'} ${readers.optStr(e.other, 'other')}. `}Recorded in ${readers.str(e.where, 'where')} by ${recorder}</span></span>
       <span class="amt ${e.moved > 0 ? 'in' : ''}">${signedMoney(a, e.moved)}</span>`;
@@ -1255,17 +1251,15 @@ function accountSheet(
   const v: AccountForm = a
     ? {
         type: a.type,
-        own_type: readers.optStr(a.own_type, 'own_type') ?? '',
+        own_type: a.own_type ?? '',
         owed: a.owed === true,
         name: a.name,
         currency: a.currency,
         amount: plain(a),
         opened: a.opened,
-        lent_to: readers.optStr(a.lent_to, 'lent_to') ?? '',
-        principal: a.principal
-          ? typedAmount(readers.num(a.principal, 'principal'), a)
-          : '',
-        first_emi: readers.optStr(a.first_emi, 'first_emi') ?? '',
+        lent_to: a.lent_to ?? '',
+        principal: a.principal ? typedAmount(a.principal, a) : '',
+        first_emi: a.first_emi ?? '',
         follows:
           isLoan(a) &&
           Math.abs(a.opening) ===
@@ -1302,7 +1296,7 @@ function accountSheet(
   // (agreed). "Your own type" names a new type.
   const owns = new Map<string, boolean>();
   for (const x of state(app).accounts ?? []) {
-    const own = readers.optStr(x.own_type, 'own_type');
+    const own = x.own_type;
     if (x.type === 'own' && own && !owns.has(own))
       owns.set(own, x.owed === true);
   }
@@ -1368,11 +1362,11 @@ function accountSheet(
             opening,
             opened: v.opened,
           };
-          const lentTo = lent || readers.optStr(a.lent_to, 'lent_to');
+          const lentTo = lent || a.lent_to;
           if (a.type === 'loan_given' && lentTo) fields.lent_to = lentTo;
           const firstEmi = a.first_emi && v.first_emi ? v.first_emi : undefined;
           if (firstEmi) fields.first_emi = firstEmi;
-          const base = readers.optStr(a.emi_base_on);
+          const base = a.emi_base_on;
           if (base && v.opened > base)
             throw new Error(
               `That day has to be on or before ${fullDay(base)}, when the EMIs were added`
@@ -1599,7 +1593,7 @@ function loanEdit(
   set: (k: FormKey) => (e: Event) => void
 ): TemplateResult {
   const given = a.type === 'loan_given';
-  const base = readers.optStr(a.emi_base_on);
+  const base = a.emi_base_on;
   /**
    * Make an event handler that keeps the value of a field, and shows it again.
    *
@@ -1632,12 +1626,7 @@ function loanEdit(
       P === a.principal
         ? plain(a)
         : typedAmount(
-            openingFor(
-              a,
-              P,
-              v.opened,
-              v.first_emi || readers.optStr(a.first_emi, 'first_emi')
-            ),
+            openingFor(a, P, v.opened, v.first_emi || a.first_emi),
             a
           );
   const owedNow = parseAmount(v.amount || '0', a.minor);

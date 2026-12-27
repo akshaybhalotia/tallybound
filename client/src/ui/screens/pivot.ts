@@ -287,8 +287,8 @@ export function tagPage(app: App): TemplateResult {
     const icon =
       e.type === 'transfer' ? 'swap' : e.type === 'spend' ? 'cart' : 'in';
     const note = e.note;
-    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${note || entryWhat(e)}</span><span class="meta">${isoDay(readers.str(e.date, 'date'))}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${note ? `, ${entryWhat(e)}` : ''}</span></span>
-      <span class="amt">${e.currency ? formatAmount(readers.num(e.amount, 'amount'), e.currency, minorUnits(e.currency)) : ''}</span>`;
+    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${note || entryWhat(e)}</span><span class="meta">${isoDay(e.date)}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${note ? `, ${entryWhat(e)}` : ''}</span></span>
+      <span class="amt">${e.currency ? formatAmount(e.amount, e.currency, minorUnits(e.currency)) : ''}</span>`;
     const go = open(e);
     return go
       ? html`<button class="item" @click=${go}>${inner}</button>`

@@ -137,9 +137,7 @@ export async function emiSheet(
   const byId = (id: string) => accounts.find(a => a.id === id);
   const emis = entries
     .filter(x => x.type === 'emi')
-    .toSorted((x, y) =>
-      readers.str(y.date, 'date').localeCompare(readers.str(x.date, 'date'))
-    );
+    .toSorted((x, y) => y.date.localeCompare(x.date));
   const skip = readers.listOf(
     [e?.id, transfer?.id].filter(Boolean),
     readers.str
@@ -188,14 +186,12 @@ export async function emiSheet(
         account: transfer
           ? (readers.optStr(paid ? transfer.from : transfer.to, 'account') ??
             '')
-          : (readers.optStr(last?.account, 'account') ??
-            accounts.find(a => !a.closed)?.id ??
-            ''),
+          : (last?.account ?? accounts.find(a => !a.closed)?.id ?? ''),
         date: transferDate ?? (firstDue && firstDue < today ? firstDue : today),
         due: firstDue ?? '',
-        head: readers.optStr(last?.head, 'head') ?? heads[0]?.id ?? '',
+        head: last?.head ?? heads[0]?.id ?? '',
         note: readers.optStr(transfer?.note, 'note') ?? '',
-        whose: readers.optStr(last?.whose, 'whose') ?? me,
+        whose: last?.whose ?? me,
         amount: transfer
           ? typedAmount(readers.num(transfer.amount, 'amount'), loan)
           : '',
@@ -281,7 +277,7 @@ export async function emiSheet(
     return {amount: n, principal: Math.max(0, n - s.interest)};
   };
   const main = readers.optStr(app.workspace?.currency);
-  const lentTo = readers.optStr(loan.lent_to, 'lent_to');
+  const lentTo = loan.lent_to;
   const who = lentTo ?? 'they';
   /**
    * Save the EMI from the form.

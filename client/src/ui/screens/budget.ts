@@ -760,7 +760,7 @@ export function headPage(app: App): TemplateResult {
   // month of the head counts in that first month (build.md, Months).
   const byMonth = new Map<string, HeadEntry[]>();
   for (const e of v.entries ?? []) {
-    const m = flowMonth(readers.str(e.date, 'date'), months[0].start, day); // as months.ts counts it (review C.3.5)
+    const m = flowMonth(e.date, months[0].start, day); // as months.ts counts it (review C.3.5)
     byMonth.set(m, [...(byMonth.get(m) ?? []), e]);
   }
   if (h.kind === HOME_KIND) return homePage(app, h, v.entries ?? []);
@@ -840,7 +840,7 @@ export function headPage(app: App): TemplateResult {
   const days = (list: HeadEntry[]) => {
     const d = new Map<string, HeadEntry[]>();
     for (const e of list) {
-      const date = readers.str(e.date, 'date');
+      const date = e.date;
       d.set(date, [...(d.get(date) ?? []), e]);
     }
     return [...d].map(
@@ -967,7 +967,7 @@ function renameSheet(app: App, h: Head): void {
 function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
   const x = homeFigure(h);
   const now = h.months.find(m => m.start === h.month.start) ?? h.month;
-  const handed = entries.filter(e => readers.str(e.date, 'date') >= now.start);
+  const handed = entries.filter(e => e.date >= now.start);
   const share = h.share?.month === now.start ? h.share : null;
   return html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
     <p class="lede">${h.left ? `${leftWords(h.name, h.left)}. It gets no more shares.` : `${yourPart(h)} of ${h.name}'s budget heads`}</p>
@@ -984,7 +984,7 @@ function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
       handed.length
         ? html`<p class="sub-h">Handed to the household</p><div class="list">${handed.map(
             e => html`<div class="entry"><span class="ico neutral"><ib-icon name=${e.kind === 'spend' ? 'cart' : 'swap'}></ib-icon></span>
-      <span><span class="what">${copyTitle({...e, moved: e.moved})}</span><span class="meta">${e.moved < 0 ? 'From' : 'Into'} ${e.accountName ?? 'an account'}, ${isoDay(readers.str(e.date, 'date'))}</span></span>
+      <span><span class="what">${copyTitle({...e, moved: e.moved})}</span><span class="meta">${e.moved < 0 ? 'From' : 'Into'} ${e.accountName ?? 'an account'}, ${isoDay(e.date)}</span></span>
       <span class="amt ${e.moved > 0 ? 'in' : ''}">${e.moved > 0 ? '+' : ''}${money(Math.abs(e.moved), h)}</span></div>`
           )}</div>`
         : nothing
@@ -1601,22 +1601,18 @@ export async function headSheet(
   const currency = h?.currency ?? main ?? 'INR';
   const unit = {currency, minor: h?.minor ?? 2};
   const ratio = b.ratio.at(-1)?.shares ?? [];
-  const [amount, target, amountMain] = [
-    readers.optNum(h?.amount, 'amount'),
-    readers.optNum(h?.target, 'target'),
-    readers.optNum(h?.amount_main, 'amount_main'),
-  ];
-  const by = readers.optStr(h?.by, 'by');
+  const [amount, target, amountMain] = [h?.amount, h?.target, h?.amount_main];
+  const by = h?.by;
   const v = {
     name: h?.name ?? '',
     group: h?.group ?? b.groups[0]?.id ?? '',
     currency,
     kind: h?.kind ?? 'monthly',
     amount: amount ? typedAmount(amount, unit) : '',
-    every: String(readers.optNum(h?.every, 'every') || 3),
+    every: String(h?.every || 3),
     target: target ? typedAmount(target, unit) : '',
     by: by ? by.slice(0, 7) : '',
-    refill: readers.optBool(h?.refill, 'refill') ?? null,
+    refill: h?.refill ?? null,
     own: !!h?.shares?.length,
     amountMain:
       amountMain && main
