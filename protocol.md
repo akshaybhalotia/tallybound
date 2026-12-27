@@ -863,5 +863,9 @@ Some problems only a device can see, after it decrypts (a change that did not co
   - Measure the time of the settings in the libsodium build on a mid-range Android phone and an iPhone. The target is about 1 s. This was done on an iPhone. The Android times are estimates from a Chromium that was made slower, and from benchmarks. The owner decided on 2026-12-26 to not test on a real Android phone.
   - Find the memory limit of the build. This was done on an iPhone: 1 GiB works, and 2 GiB is refused.
 - **Push on an iPhone home-screen app:** checked on a real iPhone on 2026-12-25. The background worker holds no keys, and it does not read IndexedDB. A sealed alert shows its words only when a Tallybound window is open to read it. Otherwise, the worker shows the fixed text for a sealed message.
-- **Push payload size:** test it in Chrome, Firefox and Safari.
-- **The private file system in real Safari,** on a Mac and an iPhone (WebKit on Linux is not Safari).
+- **Push payload size:** checked on 2026-12-27. The largest reminder has 2048 sealed bytes (`MAX_SEALED`). Its message has 2808 bytes, and 3256 bytes after the push encryption. The limit of the push services is 4096 bytes. The push service accepted the largest reminder, and the browser showed the notification, in each of these:
+  - Brave on a Mac (Chromium, the push service of Google).
+  - Firefox on a Mac (the push service of Mozilla).
+  - Safari on a Mac, and the app on the Home Screen of an iPhone (the push service of Apple).
+  A server test (`PushSizeTests`) makes sure that the largest reminder stays smaller than 4096 bytes.
+- **The private file system in real Safari:** checked on 2026-12-27, in Safari on a Mac and in Safari on an iPhone (iOS 18.3). After the sign-up, the private file system had the files of the database. Then the server stopped, and the page loaded again. The app opened offline with the data of the workspace. If Safari refuses the private file system, the data is only in memory, and a new load removes it.
