@@ -56,9 +56,7 @@ The version must be higher than all earlier versions, because the workflow moves
 
 Do these items one time, before the first tag:
 1. Do the steps in [RELEASING.md, "Before the first release"](../../RELEASING.md#before-the-first-release).
-2. Do the open items in [protocol.md, "To verify during the build"](../../protocol.md#to-verify-during-the-build):
-   - The size of a push payload in Chrome, Firefox and Safari.
-   - The private file system in real Safari, on a Mac and on an iPhone.
+2. Make sure that [protocol.md, "To verify during the build"](../../protocol.md#to-verify-during-the-build) has no open items. The last two items (the size of a push payload, and the private file system in real Safari) were done on 2026-12-27, before the release 0.1.0.
 3. Read [`todo.md`](../../todo.md). Make sure that each item that v1 must have is not in it.
 4. Read the status note in [README, "About The Project"](../../README.md#about-the-project). Change it to tell the condition of the release.
 
