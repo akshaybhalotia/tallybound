@@ -2158,16 +2158,59 @@ export const headChanged = (
   !!(wire.isFields(own.answer) && own.answer.choice) ||
   !wire.same(stopOf(own) ?? undefined, wasStop ?? undefined);
 /**
- * Get the expected income and the ratio to compare a draft with.
- *
- * These are the live values for the month of the draft. If another draft has
- * them, they are the values of the other draft.
+ * Get the expected income of a month (build.md, Income).
  *
  * @param w - The fields of the workspace.
- * @param month - The month of the draft.
- * @param day - The month's day.
- * @param other - The fields of the other draft, or null if there is none.
- * @returns The expected income, and the ratio.
+ * @param start - The first day of the month.
+ * @returns The amount in the main currency, or null if none is set.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const expectedAt = (w: wire.Fields, start: string): number | null =>
+  readers.optNum(
+    wire
+      .fieldsList(w.expected ?? [])
+      .findLast(x => readers.str(x.from) <= start)?.amount
+  ) ?? null;
+
+/**
+ * Get the ratio in force before a date.
+ *
+ * @param w - The fields of the workspace.
+ * @param end - The date. The ratio must start before it.
+ * @returns The record of the ratio, or undefined if there is none.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const ratioAt = (w: wire.Fields, end: string): wire.Fields | undefined =>
+  wire.fieldsList(w.ratio ?? []).findLast(x => readers.str(x.from) < end);
+
+/**
+ * Put the expected income and the ratio of a draft or a model over others.
+ *
+ * An expected income of 0 and an empty ratio keep the values below them.
+ *
+ * @param base - The values below.
+ * @param base.expected - The expected income below.
+ * @param base.ratio - The shares of the ratio below.
+ * @param over - The draft or the model, or null.
+ * @returns The values that the draft or the model gives.
+ */
+export const totalsOver = (
+  base: {expected: wire.Value | null; ratio: wire.Value | undefined},
+  over: {expected?: wire.Value; ratio?: wire.Value} | null
+): {expected: wire.Value | null; ratio: wire.Value | undefined} => ({
+  expected: over?.expected || base.expected,
+  ratio:
+    Array.isArray(over?.ratio) && over.ratio.length ? over.ratio : base.ratio,
+});
+
+/**
+ * Get the expected income and the ratio of a month, with a draft over them.
+ *
+ * @param w - The fields of the workspace, as the live models make them.
+ * @param month - The first day of the month.
+ * @param day - The month's day of the workspace.
+ * @param other - A draft or a model over the live values, or null.
+ * @returns The expected income and the shares of the ratio.
  * @throws Malformed if a field has an incorrect type.
  */
 export const draftTotals = (
@@ -2175,26 +2218,15 @@ export const draftTotals = (
   month: string,
   day: Day,
   other: wire.Fields | null
-): {expected: wire.Value | null; ratio: wire.Value | undefined} => {
-  const live = {
-    expected:
-      readers.optNum(
-        wire
-          .fieldsList(w.expected ?? [])
-          .findLast(x => readers.str(x.from) <= month)?.amount
-      ) ?? null,
-    ratio: wire
-      .fieldsList(w.ratio ?? [])
-      .findLast(x => readers.str(x.from) < nextStart(month, day))?.shares,
-  };
-  return {
-    expected: other?.expected || live.expected,
-    ratio:
-      Array.isArray(other?.ratio) && other.ratio.length
-        ? other.ratio
-        : live.ratio,
-  };
-};
+): {expected: wire.Value | null; ratio: wire.Value | undefined} =>
+  totalsOver(
+    {
+      expected: expectedAt(w, month),
+      ratio: ratioAt(w, nextStart(month, day))?.shares,
+    },
+    other
+  );
+
 /**
  * Get what a draft or a model holds for the money of a head, without its note
  * or its answer.
