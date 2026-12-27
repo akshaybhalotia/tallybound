@@ -211,7 +211,7 @@ export function addList(
       }
       ${
         may(app, 'transfer')
-          ? html`<button class="item" @click=${() => entrySheet(app, 'transfer', undefined, account)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
+          ? html`<button class="item" @click=${() => entrySheet(app, 'transfer', undefined, {preset: account})}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
         <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: a payment to the card, cash from an ATM</span></span><span></span></button>`
           : nothing
       }
@@ -223,7 +223,7 @@ export function addList(
       }
       ${
         may(app, 'income')
-          ? html`<button class="item" @click=${() => entrySheet(app, 'income', undefined, account)}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
+          ? html`<button class="item" @click=${() => entrySheet(app, 'income', undefined, {preset: account})}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
         <span><span class="what">Income</span><span class="meta">Salary, interest from the bank, or a gain from an investment</span></span><span></span></button>`
           : nothing
       }
@@ -273,28 +273,34 @@ export type ForHead = {
  * @param app - The app.
  * @param type - "transfer" or "income".
  * @param e - The entry to change, or `undefined` for a new entry.
- * @param preset - The account that the entry starts from. With `into`, it is
- *   the account that the entry goes to (a part-payment into a loan).
- * @param into - True if `preset` is the account that the entry goes to.
- * @param forHead - The transfer for a long-term budget head, if there is one.
- * @param confirm - A waiting occurrence to change before the user confirms it
- *   (5a): its ID and its entry.
- * @param amount - The amount to fill in, in the currency of the preset account.
+ * @param opts - The values to start with (review C.1.3).
+ * @param opts.preset - The account that the entry starts from. With `into`, it
+ *   is the account that the entry goes to (a part-payment into a loan).
+ * @param opts.into - True if `preset` is the account that the entry goes to.
+ * @param opts.forHead - The transfer for a long-term budget head, if there is
+ *   one.
+ * @param opts.confirm - A waiting occurrence to change before the user
+ *   confirms it (5a): its ID and its entry.
+ * @param opts.amount - The amount to fill in, in the currency of the preset
+ *   account.
  * @throws Malformed if a field has an incorrect type.
  */
 export async function entrySheet(
   app: App,
   type: string,
   e?: OpenedEntry,
-  preset?: Preset,
-  into = false,
-  forHead?: ForHead,
-  confirm?: {
-    id: string;
-    entry: Readonly<Record<string, unknown>> & EntryFields;
-  },
-  amount?: number
+  opts: {
+    preset?: Preset;
+    into?: boolean;
+    forHead?: ForHead;
+    confirm?: {
+      id: string;
+      entry: Readonly<Record<string, unknown>> & EntryFields;
+    };
+    amount?: number;
+  } = {}
 ): Promise<void> {
+  const {preset, into = false, forHead, confirm, amount} = opts;
   const household = app.workspace?.kind === 'household';
   const none: [
     Result<'accounts'>,

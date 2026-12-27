@@ -398,15 +398,17 @@ function recordTransfer(
   to: string | null
 ): void {
   const h = 'holding' in x ? x.holding : x;
-  void entrySheet(app, 'transfer', undefined, undefined, false, {
-    head: 'holding' in x ? x.id : x.head,
-    name: x.name,
-    accounts: h.accounts,
-    amount,
-    currency: x.currency,
-    minor: x.minor,
-    from,
-    to,
+  void entrySheet(app, 'transfer', undefined, {
+    forHead: {
+      head: 'holding' in x ? x.id : x.head,
+      name: x.name,
+      accounts: h.accounts,
+      amount,
+      currency: x.currency,
+      minor: x.minor,
+      from,
+      to,
+    },
   });
 }
 

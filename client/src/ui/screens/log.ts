@@ -1152,9 +1152,8 @@ function confirmWaiting(app: App, d: WaitingDue): void {
   const change = () =>
     void (kind === 'spend'
       ? spendSheet(app, 'spend', undefined, {confirm: d.id, entry: d.entry})
-      : entrySheet(app, kind, undefined, undefined, false, undefined, {
-          id: d.id,
-          entry: d.entry,
+      : entrySheet(app, kind, undefined, {
+          confirm: {id: d.id, entry: d.entry},
         }));
   /**
    * Confirm the entry with the values of the last time.
