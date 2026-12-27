@@ -2262,6 +2262,44 @@ The release waits for this pull request (the owner, 2026-12-27). It does the ite
 - **The remaining part of C.1.7.** The other results of the engine, and the about 270 reads in the screens, stay as they are. A pull request of its own.
 - **The lower-value items of C.1 to C.3,** as the report lists them. None of them changes what a user sees.
 
+### Structure, part 3 (the fifth review's fifth pull request)
+
+This pull request does the items that part 2 held out, where they were safe to do.
+
+- **C.3.6, codes and data:** the engine and the code below it throw a `Fault` with a code and data, not a sentence. The worker sends the data with the code. `ui/words.ts` has `FAULTS`, the words for each code, and `sentence()` uses them. A Node-only test finds each code that the engine throws and checks that it has words.
+- **C.3.6, stored reasons:** the failures of a sync, the status of a workspace and the notes of a snapshot keep `{code, data}` as JSON (`keepFault()`). The screens read it with `keptWords()`. A reason from before this change is text, and the screens show it as it is. Thus the device schema does not change.
+- **C.3.6, the server's sentences:** `test_sentences.py` checks that each refusal of the client rules has the same sentence on the server. It also checks that each code is in the codes table of `rules-v1.json`.
+- **C.1.13, small items:** the snapshot code uses the create hash that `Workspace` holds. One `STALE_QUEUE_MS`. The words for a bad snapshot come from one place, for the push alert and for Notifications.
+- **C.2, lower value:** one `queueDay()` gives the last day of the queue, in UTC at all three places. One `otherEarners()` gives the receivers of earner alerts, and the side that gets them also uses `isEarner`. One `remove_queued()` on the server removes queued changes with their alerts. `ruleDay()` gives the day of one date of a rule. `readLatest` uses the checked readers. `formats.ts` uses `wire.blake2b`. `about.migrations()` finds the apps in `INSTALLED_APPS`.
+- **Previous tables:** `daysBetween` is exported and used at five places (C.1.4). One `pct()` (C.1.21). One `sameJson()` for the four screen comparisons (C.2.10, C.1.12). One base64url decoder in the UI (carried). One `ordinal()` and one `periodMonths()` (C.2.12). The content test context starts from `NO_CONTEXT` (C.1.25).
+
+**Choices made while building (structure, part 3):**
+
+- **The message of a `Fault` is its code (C.3.6).** A log or a test that reads the message sees the code and the data. Only `words.ts` makes sentences.
+- **Stored reasons keep JSON in the same text column (C.3.6).** A schema step is not necessary, and earlier rows show as before.
+- **A code of the engine is different from each code of the server and of the content rules,** except `rules_too_old`. That code has the same words on the two sides.
+- **Earner alerts go to the active earners (C.2).** Before, two of them went to each member who could write a model. Now the two sides agree.
+- **The queue uses UTC days (C.2).** Devices in different time zones then agree on the last day. The difference is at most one day near midnight.
+- **A scenario head with no `every` counts as one year (C.2.12).** Before, the scenario used 2 years. The content rules make sure that a head of the kind "years" has `every`, thus this does not occur with correct data.
+
+**Done before this pull request (noted, 2026-12-27):** the `alertName` cut, `openAlert` in `SAFE_AGAIN`, the table list of `digest()`, `SQL_PATH`, `lastActionBy` and the `ignored` flag, the test-only page calls, the atomic use of a sign-in challenge (the delete finds it, #113), one decode of the envelope in `append` (`Incoming.decoded`), `amount_to || amount`, and `JSON.stringify` equality in the engine.
+
+**Kept, with the reason (2026-12-27):**
+
+- **`/salt` writes a challenge on each call.** Each username gets a challenge, also a username that no account has. Thus the server does not tell which accounts exist. The view has a limit of 60 calls each minute from an address, and it removes expired challenges.
+- **The pivot cannot open EMIs.** An EMI has no tags in the content rules, thus the tag list never shows one.
+- **`take()` finds currency columns by name.** The tables `heads` and `currencies` have a `currency` column that no amount names. Thus the schema's links do not find all of them.
+- **`saveImport` checks a transfer two times, the second with `amount_main: 1`.** The import is not in the workspace at that time. Thus the content rules cannot know that the transfer is part of it. A change needs a new version of the content rules.
+
+**Held out, 2026-12-27 (part 3):**
+
+- **The remaining part of C.1.7.** About 260 reads in the screens read records that the engine gives as `Record<string, Value>`. To type them, each kind of record needs an output type made from `ENTITIES`, and each screen changes. About 90 other reads are of the page (`fieldValue`, `elementOf`) and stay. A pull request of its own.
+- **Large items of the previous tables:** the budget calculations (C.1.1, C.2.3, C.2.5, C.3.2), splitting by parts (C.1.2), the save modes of the entry sheet (C.1.3), the hand-written loads (C.1.6), the write plumbing (C.1.7), the rule shapes in `content.ts` (C.1.11), the money logic in the engine (C.1.14), the length of `log()` (C.1.16), `copyShares` (C.1.19), the Analytics pages and the danger sheets (C.1.21), the model keyed by month (C.3.4), and the loan helpers in the screens (C.3, carried). Each one moves code that many screens or verdicts use, and each needs its own tests.
+- **The month's day filed as `model` (C.1.8).** The kind is stored in the notifications of each device. A change needs a schema step and new words.
+- **`SAFE_AGAIN` is written by hand (carried).** A list made from the calls needs a flag on each call in `TABLE`, and an incorrect flag sends a write two times. A pull request of its own.
+- **The palette and Analytics restate tables (C.2.11),** and the settings wait for `app.busy` each 50 ms (C.1.21). Each needs an event or a shared table in the shell.
+- **The 30-second timeout (C.1.13 of the report's first list) and `placeAmounts` (C.1.22).** Not in the scope of this pull request.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
