@@ -1,13 +1,17 @@
 """Test the push subscriptions, the reminders and their limits."""
 
+import json
 import os
 import uuid
 from datetime import timedelta
 from unittest import mock
 
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from pywebpush import WebPusher
 
 from tallybound import wire
 from tallybound.testing import Member, ms, post
@@ -15,6 +19,7 @@ from workspaces.models import Membership, QueuedChange, Workspace
 
 from . import tasks, vapid
 from .models import PushSubscription, Reminder
+from .views import MAX_SEALED, payload
 
 SUB = {
     "endpoint": "https://push.example.test/abc",
@@ -230,3 +235,17 @@ class PushTests(TestCase):
         self.reminder(self.c, self.owner.user_id, timezone.now() - timedelta(seconds=1))
         tasks.send_due_reminders()
         self.assertEqual(PushSubscription.objects.count(), 0)
+
+
+class PushSizeTests(SimpleTestCase):
+    """Test that the largest reminder fits in the limit of push services."""
+
+    def test_the_largest_reminder_is_at_most_4096_bytes_when_encrypted(self):
+        # The limit of Apple, Google and Mozilla (protocol.md, 2026-12-27).
+        key = ec.generate_private_key(ec.SECP256R1()).public_key()
+        point = key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+        keys = {"p256dh": wire.b64e(point), "auth": wire.b64e(os.urandom(16))}
+        pusher = WebPusher({"endpoint": "https://push.example.test/x", "keys": keys})
+        reminder = Reminder(id=uuid.uuid4(), sealed=os.urandom(MAX_SEALED))
+        message = json.dumps(payload(reminder)).encode()
+        self.assertLessEqual(len(pusher.encode(message, "aes128gcm")["body"]), 4096)
