@@ -8,10 +8,15 @@ import {clip, NOTE_MAX} from './limits.ts';
 import {splitTags} from './content.ts';
 import {TAGS_MAX} from './content.ts';
 
-export type Layout = 'two' | 'signed' | 'drcr';
-export type DateFormat = 'dmy' | 'mdy' | 'ymd';
+// The settings of a bank file, one list each (review C.2.8). The content rules
+// keep their own lists, by rules version.
+export const LAYOUTS = ['two', 'signed', 'drcr'] as const;
+export const DATE_FORMATS = ['dmy', 'mdy', 'ymd'] as const;
 // Version 14: how amounts mark their decimals, "1,234.50" or "1.234,50".
-export type Decimal = 'dot' | 'comma';
+export const DECIMALS = ['dot', 'comma'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+export type DateFormat = (typeof DATE_FORMATS)[number];
+export type Decimal = (typeof DECIMALS)[number];
 export type Columns = {
   amounts: Layout;
   names: Record<string, string>;

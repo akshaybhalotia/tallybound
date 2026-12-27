@@ -24,7 +24,9 @@ import {
   guessColumns,
   isTemplate,
   type Known,
-  type Layout,
+  LAYOUTS,
+  DATE_FORMATS,
+  DECIMALS,
   duplicates,
   MAX_ROWS,
   parseCsv,
@@ -92,30 +94,6 @@ export type ImportRow = {
   fields: Readonly<Record<string, unknown>>;
 };
 
-const LAYOUTS: Layout[] = ['two', 'signed', 'drcr'];
-const DATE_FORMATS: DateFormat[] = ['dmy', 'mdy', 'ymd'];
-const DECIMALS: Decimal[] = ['dot', 'comma'];
-
-/**
- * Read one of a small number of known words.
- *
- * @param list - The words that the value can be.
- * @param x - The value.
- * @param what - The name of the value, for the error.
- * @returns The value, as one of the words.
- * @throws Malformed if the value is not one of the words.
- */
-function oneOf<T extends string>(
-  list: readonly T[],
-  x: unknown,
-  what: string
-): T {
-  const found = list.find(t => t === x);
-  if (found === undefined)
-    throw new readers.Malformed(`${what}: expected one of ${list.join(', ')}`);
-  return found;
-}
-
 /**
  * Read the saved columns of an account.
  *
@@ -128,18 +106,18 @@ function readColumns(
 ): Columns | null {
   if (!c) return null;
   return {
-    amounts: oneOf(LAYOUTS, c.amounts, 'amounts'),
+    amounts: readers.oneOf(LAYOUTS, c.amounts, 'amounts'),
     names: Object.fromEntries(
       Object.entries(readers.rec(c.names, 'names')).map(([k, n]) => [
         k,
         readers.str(n, k),
       ])
     ),
-    date_format: oneOf(DATE_FORMATS, c.date_format, 'date_format'),
+    date_format: readers.oneOf(DATE_FORMATS, c.date_format, 'date_format'),
     decimal:
       c.decimal === undefined
         ? undefined
-        : oneOf(DECIMALS, c.decimal, 'decimal'),
+        : readers.oneOf(DECIMALS, c.decimal, 'decimal'),
   };
 }
 

@@ -215,3 +215,23 @@ export function fieldValue(value: unknown): string {
     return value.value;
   throw wrong('a form field', 'an input, a select or a text area', value);
 }
+
+/**
+ * Read one of a small number of known words.
+ *
+ * @param list - The words that the value can be.
+ * @param x - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as one of the words.
+ * @throws Malformed if the value is not one of the words.
+ */
+export function oneOf<T extends string>(
+  list: readonly T[],
+  x: unknown,
+  what = 'a value'
+): T {
+  const found = list.find(t => t === x);
+  if (found === undefined)
+    throw new Malformed(`${what}: expected one of ${list.join(', ')}`);
+  return found;
+}
