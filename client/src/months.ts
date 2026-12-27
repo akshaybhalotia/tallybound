@@ -399,6 +399,24 @@ export const headInMain = (
       )
     : 0;
 
+/**
+ * Get what a head got in a month, in the main currency.
+ *
+ * The month's own amount in the main currency comes first. Then the rate of
+ * the plan of the head (review C.1.1).
+ *
+ * @param h - The head: its currency and its plan.
+ * @param main - The main currency.
+ * @param m - What the head got: `given`, and `givenMain` if it is known.
+ * @returns The amount in the main currency.
+ */
+export const givenInMain = (
+  h: Parameters<typeof headInMain>[0] & {currency?: unknown},
+  main: string | null | undefined,
+  m: {given: number; givenMain?: number}
+): number =>
+  h.currency === main ? m.given : (m.givenMain ?? headInMain(h, m.given));
+
 // A target as an answer leaves it: the amount of a raise, the last day of a new
 // month. (Review C.3.6: one fold, for the rule and the question.)
 export type TargetNow = {target: number; by: string};
@@ -923,9 +941,7 @@ export function incomeMonths(
     for (const h of heads) {
       const m = h.months.find(x => x.start === start);
       if (!m) continue;
-      if (h.currency === main) given += m.given;
-      else if (m.givenMain !== undefined) given += m.givenMain;
-      else given += headInMain(h, m.given);
+      given += givenInMain(h, main, m);
     }
     const ins = came.filter(inMonth);
     out.push({

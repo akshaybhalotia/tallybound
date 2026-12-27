@@ -41,6 +41,7 @@ import {
   fixedMonth,
   flowMonth,
   got,
+  givenInMain,
   headInMain,
   monthDays,
   readHeadDef,
@@ -113,6 +114,9 @@ import {
   byDateDesc,
   chainOrder,
   draftTotals,
+  expectedAt,
+  ratioAt,
+  totalsOver,
   entryInMain,
   exportedSince,
   fieldsJson,
@@ -774,10 +778,7 @@ export abstract class EnginePlans extends EngineMoney {
     }
     const w = this.wsFields(ws, models);
     const now = draftTotals(w, month, day, null);
-    const drafted = {
-      expected: d.expected || now.expected,
-      ratio: Array.isArray(d.ratio) && d.ratio.length ? d.ratio : now.ratio,
-    };
+    const drafted = totalsOver(now, d);
     if (!!drafted.expected && drafted.expected !== now.expected)
       out.push('expected');
     if (!wire.same(drafted.ratio, now.ratio)) out.push('ratio');
@@ -983,18 +984,7 @@ export abstract class EnginePlans extends EngineMoney {
           total.draft + (h.month?.given ?? 0),
         ];
     const was = draftTotals(w, month, day, other?.fields ?? null);
-    const drafted = liveModel
-      ? {
-          expected: liveModel.expected || was.expected,
-          ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio,
-        }
-      : {
-          expected: d.fields.expected || was.expected,
-          ratio:
-            Array.isArray(d.fields.ratio) && d.fields.ratio.length
-              ? d.fields.ratio
-              : was.ratio,
-        };
+    const drafted = totalsOver(was, liveModel ?? d.fields);
     const expectedChanged =
       !!drafted.expected && drafted.expected !== was.expected;
     const ratioChanged = !wire.same(drafted.ratio, was.ratio);
@@ -3455,19 +3445,9 @@ export abstract class EnginePlans extends EngineMoney {
         let given = home;
         for (const [hid, h] of own) {
           const m = months.get(hid)?.months.find(x => x.start === s);
-          if (m)
-            given +=
-              h.currency === main
-                ? m.given
-                : (m.givenMain ?? headInMain(h, m.given));
+          if (m) given += givenInMain(h, main, m);
         }
-        const expected = household
-          ? null
-          : (readers.optNum(
-              wire
-                .fieldsList(w.expected ?? [])
-                .findLast(x => readers.str(x.from) <= s)?.amount
-            ) ?? null);
+        const expected = household ? null : expectedAt(w, s);
         return {
           given,
           expected,
@@ -3647,20 +3627,12 @@ export abstract class EnginePlans extends EngineMoney {
   } {
     const w = this.wsFields(ws);
     const start = b.month?.start ?? '';
-    const income =
-      readers.optNum(
-        wire
-          .fieldsList(w.expected ?? [])
-          .findLast(x => readers.str(x.from) <= start)?.amount
-      ) ?? 0;
+    const income = expectedAt(w, start) ?? 0;
     const head: Record<string, number> = {};
     const group: Record<string, number> = {};
     for (const h of b.heads) {
       if (h.kind === HOME_KIND || h.stopped || !h.month) continue;
-      const n =
-        h.currency === main
-          ? h.month.given
-          : (h.month.givenMain ?? headInMain(h, h.month.given));
+      const n = givenInMain(h, main, h.month);
       head[h.id] = n;
       const g = readers.str(h.group, 'group');
       group[g] = (group[g] ?? 0) + n;
@@ -4579,9 +4551,8 @@ export abstract class EnginePlans extends EngineMoney {
     const own = home
       .entities('head')
       .some(x => Array.isArray(x.fields.shares) && x.fields.shares.length);
-    const ratio = wire.fieldsList(w.ratio ?? []);
     const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
-    const now = ratio.findLast(r => readers.str(r.from) < end) ?? ratio[0];
+    const now = ratioAt(w, end) ?? wire.fieldsList(w.ratio ?? [])[0];
     // If there is no ratio, the first member has all of it. The first member
     // is not always you. This is how `partsFor()` writes the shares (review
     // C.2.11).
