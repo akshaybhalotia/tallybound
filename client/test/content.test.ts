@@ -5512,3 +5512,43 @@ test("a plan's values come from the content rules' PLAN, each with an empty valu
       .every(k => PLAN_KEYS.includes(k))
   );
 });
+
+test('version 28: a stored field of the wrong type stops the sync, and is not bad_field', async () => {
+  const {contentProblem: direct, StoredMalformed} =
+    await import('../src/content.ts');
+  const was: Existing = {
+    ...there,
+    fields: {
+      name: 'A',
+      type: 5,
+      currency: 'INR',
+      minor: 2,
+      opening: 0,
+      opened: '2026-12-01',
+    },
+  };
+  /**
+   * Judge a change of the type of the account under a rules version.
+   *
+   * @param rules - The rules version.
+   * @returns The verdict.
+   */
+  const judge = (rules: number) =>
+    direct(
+      WS,
+      'account',
+      ID,
+      'update',
+      {type: 'savings'},
+      was,
+      rules,
+      NO_CONTEXT
+    );
+  assert.equal(judge(27), 'bad_field');
+  assert.throws(() => judge(28), StoredMalformed);
+  // A field of the wrong type in the change is still bad_field.
+  assert.equal(
+    direct(WS, 'account', ID, 'update', {type: 5}, was, 28, NO_CONTEXT),
+    'bad_field'
+  );
+});

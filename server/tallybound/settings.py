@@ -215,7 +215,7 @@ REAUTH_WINDOW_SECONDS = 5 * 60  # for sensitive actions (protocol.md, D6)
 # ``MAX_RULES_VERSION`` is the maximum version that this release knows
 # (content.ts).
 MIN_RULES_VERSION = 1
-MAX_RULES_VERSION = 27
+MAX_RULES_VERSION = 28
 ALLOW_SIGNUPS_DEFAULT = (
     os.environ.get("TALLYBOUND_ALLOW_SIGNUPS", "false").lower() == "true"
 )

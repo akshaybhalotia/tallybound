@@ -58,7 +58,51 @@ export {
   SHARES,
 };
 
-export const RULES_VERSION = 27;
+export const RULES_VERSION = 28;
+
+// Each code that the content rules give for a refusal (review C.3.9). The
+// words test and the vectors test check against this list.
+export const CODES = [
+  'account_closed',
+  'already_answered',
+  'already_set',
+  'bad_field',
+  'bad_shares',
+  'bad_tick',
+  'before_start',
+  'fixed_field',
+  'has_entries',
+  'has_heads',
+  'head_used',
+  'holds_money',
+  'member_account',
+  'missing_field',
+  'no_account',
+  'no_group',
+  'no_head',
+  'no_import',
+  'no_month_day',
+  'no_ratio',
+  'no_rule',
+  'no_such_entity',
+  'no_transfer',
+  'not_allowed',
+  'not_as_rule',
+  'not_deletable',
+  'not_deleted',
+  'not_due',
+  'not_member',
+  'not_restorable',
+  'not_zero',
+  'nothing_to_change',
+  'same_account',
+  'same_head',
+  'same_member',
+  'settles_debt',
+  'skipped',
+  'unknown_entity_type',
+  'wrong_entity_id',
+] as const;
 
 type Bytes = Uint8Array;
 // A rule for the value of a field. `rules` is the version that the change
@@ -3406,10 +3450,21 @@ export function contentProblem(
       ctx
     );
   } catch (e) {
+    if (e instanceof StoredMalformed) throw e;
     if (e instanceof readers.Malformed) return 'bad_field';
     throw e;
   }
 }
+
+/**
+ * A stored record, or an answer of the workspace, has a field of the wrong
+ * type (rules version 28, review C.1.8).
+ *
+ * It is not a fault of the author of the change. Thus the sync stops at the
+ * change, as for other bad data on this device, and the change is not
+ * refused.
+ */
+export class StoredMalformed extends readers.Malformed {}
 
 /**
  * Find why a change breaks the content rules (`contentProblem`, without its
@@ -3449,6 +3504,75 @@ function problemOf(
   const names = Object.keys(payload);
   if (names.some(n => !known.has(n) || !known.get(n)!.rule(payload[n], rules)))
     return 'bad_field';
+  if (rules < 28)
+    return afterFields(
+      entityType,
+      entityIdHex,
+      action,
+      payload,
+      existing,
+      rules,
+      ctx,
+      rule,
+      ruleFields,
+      known,
+      names
+    );
+  // From version 28, the fields of the author passed their checks. Thus a
+  // field of the wrong type now comes from a stored record or the workspace
+  // (review C.1.8).
+  try {
+    return afterFields(
+      entityType,
+      entityIdHex,
+      action,
+      payload,
+      existing,
+      rules,
+      ctx,
+      rule,
+      ruleFields,
+      known,
+      names
+    );
+  } catch (e) {
+    if (e instanceof readers.Malformed && !(e instanceof StoredMalformed))
+      throw new StoredMalformed(e.message, {cause: e});
+    throw e;
+  }
+}
+
+/**
+ * Find why a change breaks the content rules, after the check of each field
+ * of the change (`problemOf`).
+ *
+ * @param entityType - The type of the record.
+ * @param entityIdHex - The ID of the record, as hex.
+ * @param action - "create", "update", "delete" or "restore".
+ * @param payload - The fields that the change sends.
+ * @param existing - The record as it is before the change.
+ * @param rules - The content rules version that the change carries.
+ * @param ctx - What the rules can look up in the workspace.
+ * @param rule - The rule of the type.
+ * @param ruleFields - The fields of the type in this rules version.
+ * @param known - The same fields, by name.
+ * @param names - The names of the fields of the change.
+ * @returns The code of the problem, or null.
+ * @throws Malformed if a field has the wrong type.
+ */
+function afterFields(
+  entityType: string,
+  entityIdHex: string,
+  action: string,
+  payload: Fields,
+  existing: Existing,
+  rules: number,
+  ctx: Context,
+  rule: EntityRule,
+  ruleFields: Array<[string, Field]>,
+  known: Map<string, Field>,
+  names: string[]
+): string | null {
   const id = hexBytes(entityIdHex);
   if (action === 'create') {
     /**
