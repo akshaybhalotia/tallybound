@@ -17,6 +17,17 @@ import * as wire from '../src/wire.ts';
 import * as f from '../src/formats.ts';
 import {RULES_VERSION} from '../src/content.ts';
 import * as readers from '../src/check.ts';
+import {Fault} from '../src/faults.ts';
+import {faultWords, keptWords} from '../src/ui/words.ts';
+
+// Check that an error is a fault whose words match (review C.3.6).
+const said =
+  (re: RegExp) =>
+  (e: unknown): boolean => {
+    assert.ok(e instanceof Fault, String(e));
+    assert.match(faultWords(e.code, e.data), re);
+    return true;
+  };
 
 // The JSON of the server, as this test changes it. Its type is loose on
 // purpose.
@@ -355,7 +366,7 @@ test(
     assert.equal((await workspace(reader, ws)).status, 'unverifiable');
     await assert.rejects(
       reader.engine.renameWorkspace(ws, 'Queued forever?'),
-      /cannot change this workspace/,
+      said(/cannot change this workspace/),
       'no edits that could never be sent'
     );
   }
@@ -544,7 +555,7 @@ test(
     await reader.engine.sync(ws);
     const w = await workspace(reader, ws);
     assert.equal(w.status, 'unverifiable');
-    assert.match(w.reason ?? '', /does not send it/);
+    assert.match(keptWords(w.reason ?? ''), /does not send it/);
   }
 );
 
@@ -582,7 +593,7 @@ test(
     });
     const got = await workspace(reader, ws);
     assert.equal(got.status, 'unverifiable');
-    assert.match(got.reason ?? '', /does not match/);
+    assert.match(keptWords(got.reason ?? ''), /does not match/);
   }
 );
 
@@ -601,7 +612,7 @@ test('an invite link to a workspace the server made up', opts, async () => {
   };
   await assert.rejects(
     invitee.device.engine.checkInvite(link),
-    /is not the workspace that the invite link was for/
+    said(/is not the workspace that the invite link was for/)
   );
   await assert.rejects(
     invitee.device.engine.requestJoin(link),
@@ -842,7 +853,7 @@ test(
         path === 'salt' ? {...body, ...weaker} : body;
       await assert.rejects(
         d.engine.signIn({username, password: PASSWORD, deviceName: 'Phone'}),
-        /password settings that Tallybound does not allow/
+        said(/password settings that Tallybound does not allow/)
       );
       assert.ok(!d.posts.some(p => p.path === 'signin'), 'no auth_key sent');
     }
@@ -861,6 +872,9 @@ test(
         for (const p of listAt(body, 'pairings'))
           p.exchange_pk = wire.b64e(f.random(32));
     };
-    await assert.rejects(laptop.engine.approveDevice(code), /no new device/);
+    await assert.rejects(
+      laptop.engine.approveDevice(code),
+      said(/no new device/)
+    );
   }
 );

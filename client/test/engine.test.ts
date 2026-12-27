@@ -20,7 +20,18 @@ import {plan, type Segment} from '../src/loan.ts';
 import {totals} from '../src/analytics.ts';
 import * as snap from '../src/snapshot.ts';
 import * as readers from '../src/check.ts';
+import {Fault} from '../src/faults.ts';
+import {faultWords, keptWords} from '../src/ui/words.ts';
 import type {Engine} from '../src/engine.ts';
+
+// Check that an error is a fault whose words match (review C.3.6).
+const said =
+  (re: RegExp) =>
+  (e: unknown): boolean => {
+    assert.ok(e instanceof Fault, String(e));
+    assert.match(faultWords(e.code, e.data), re);
+    return true;
+  };
 
 await wire.ready;
 
@@ -4792,7 +4803,7 @@ test(
     const dec = '2026-12-21';
     await assert.rejects(
       e.startDraft(ws, '2026-12-01', 'Too late', dec),
-      /month_started_/
+      /month_started/
     );
     const hike = await e.startDraft(ws, '2027-01-01', 'Salary hike', dec);
     await e.planHead(ws, hike, groceries, {
@@ -4906,7 +4917,7 @@ test(
     );
     await assert.rejects(
       e.makeLive(ws, cheaper, '2027-01-02'),
-      /month_started_/,
+      /month_started/,
       "a month that's started can't change (13a)"
     );
 
@@ -5038,7 +5049,7 @@ test(
     );
     await assert.rejects(
       e.makeLive(ws, d, dec),
-      /Newspaper has ₹350.00 left/,
+      said(/Newspaper has ₹350.00 left/),
       'closing needs it at zero (8b)'
     );
     await spend(newspaper, 35000, '2026-12-11');
@@ -5366,7 +5377,7 @@ test(
 
     await assert.rejects(
       e.setDay(ws, '2026-12', {day: 5}, dec),
-      /month_started_/
+      /month_started/
     );
     await e.setDay(ws, '2027-02', {rule: 'last_working'}, dec);
     const jan = await e.budget(ws, '2027-01-10');
@@ -6455,7 +6466,7 @@ test(
       );
       const notes = phone.engine.workspaceProblems(ws).snapshots;
       assert.equal(notes.length, 1);
-      assert.match(notes[0].why ?? '', why, what);
+      assert.match(keptWords(notes[0].why ?? ''), why, what);
       assert.equal(notes[0].seq, seq);
       /**
        * List the reminders that the phone sent to other users.
