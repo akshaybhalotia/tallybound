@@ -52,6 +52,23 @@ export const pct = (part: number): string =>
   `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 
 /**
+ * Write a part in hundredths of a percent as the text of a form field.
+ *
+ * @param part - The part: 1250 is "12.5".
+ * @returns The percent as text, with no "%".
+ */
+export const pctField = (part: number): string => String(part / 100);
+
+/**
+ * Read the percent that the user typed as a part in hundredths of a percent
+ * (review C.1.2).
+ *
+ * @param text - The percent, for example "12.5".
+ * @returns The part, for example 1250. Text that is not a number gives NaN.
+ */
+export const pctIn = (text: string): number => Math.round(Number(text) * 100);
+
+/**
  * Give a value of the data of a fault as text.
  *
  * @param data - The data.

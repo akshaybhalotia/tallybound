@@ -40,6 +40,7 @@ import {
   localDay,
   wsName,
   pct,
+  pctField,
 } from '../words.ts';
 import {
   addMonths,
@@ -1230,7 +1231,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
     pcts: Object.fromEntries(
       members.map((m, i) => [
         m.userId,
-        String((i === 0 ? SHARES - even * (members.length - 1) : even) / 100),
+        pctField(i === 0 ? SHARES - even * (members.length - 1) : even),
       ])
     ),
   };

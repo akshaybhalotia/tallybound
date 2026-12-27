@@ -8,7 +8,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import {call, error, loadKeyed, screenState} from '../util.ts';
-import {localDay, monthWord, pct} from '../words.ts';
+import {localDay, monthWord, pct, pctField, pctIn} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {NAME_MAX, SHARES} from '../../content.ts';
 import {may} from './entries.ts';
@@ -465,7 +465,7 @@ function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
       value: x.rest
         ? ''
         : x.part !== undefined
-          ? String(x.part / 100)
+          ? pctField(x.part)
           : typedAmount(x.amount ?? 0, c),
     })),
   };
@@ -493,7 +493,7 @@ function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
           throw new Error('Pick a place');
         if (r.how === 'rest') return {kind, id, rest: true};
         if (r.how === 'part') {
-          const part = Math.round(Number(r.value) * 100);
+          const part = pctIn(r.value);
           if (!(part >= 1 && part <= SHARES))
             throw new Error('A percentage from 0.01 to 100');
           return {kind, id, part};
