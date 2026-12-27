@@ -13,6 +13,7 @@ import {lastDayOk, localDay} from '../../months.ts';
 import {EMI_RULE_KEYS, EVERY_MAX} from '../../repeat.ts';
 import {historyLink} from './history.ts';
 import * as readers from '../../check.ts';
+import {ordinal} from '../../alerts.ts';
 
 /** The values of the "Repeats" rows on the form of an entry. */
 export type Repeat = {
@@ -89,14 +90,6 @@ const UNIT: Record<string, [one: string, many: string]> = {
   m: ['month', 'months'],
   y: ['year', 'years'],
 };
-/**
- * Write a day of the month as an ordinal number, for example "13th".
- *
- * @param n - The day of the month.
- * @returns The ordinal number, as text.
- */
-const ordinal = (n: number) =>
-  `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
 /**
  * Tell in words how frequently a rule repeats.

@@ -52,6 +52,7 @@ import {
   lastDayOk,
   headInMain,
   monthDays,
+  daysBetween,
   type Day,
   localDay,
   monthStart,
@@ -3038,7 +3039,7 @@ export abstract class EngineMoney extends EngineSnapshots {
      * @returns The words for the day.
      */
     const rel = (day: string) => {
-      const n = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
+      const n = daysBetween(today, day);
       return n === 0
         ? 'today'
         : n === 1

@@ -9,6 +9,7 @@ import {call, error, offline} from '../util.ts';
 import {isoDay, localDay, monthWord} from '../words.ts';
 import {
   addMonths,
+  daysBetween,
   namedStart,
   plannedStart,
   scheduleProblem,
@@ -69,15 +70,7 @@ const short = (iso: string) =>
     month: 'short',
   });
 
-/**
- * Count the days from one day to another.
- *
- * @param a - The first day, "YYYY-MM-DD".
- * @param z - The last day, "YYYY-MM-DD".
- * @returns The number of days between the two days.
- */
-const len = (a: string, z: string) =>
-  Math.round((Date.parse(z) - Date.parse(a)) / 864e5);
+const len = daysBetween;
 
 /**
  * Open the More sheet, which opens from the name of the month (3a, PR 4).

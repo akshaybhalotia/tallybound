@@ -134,7 +134,7 @@ const monthWord = (ym: string) => monthLong(ym);
  * @param n - The number.
  * @returns The number with its suffix, for example "1st" or "25th".
  */
-const ordinal = (n: number) =>
+export const ordinal = (n: number): string =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 /**
  * Write the setting of the month's day in words.

@@ -597,7 +597,7 @@ export class Workspace {
       type === 'workspace' &&
       env.action === 'update' &&
       !wire.equal(readers.bytes(env.author), me.userId) &&
-      rules.may(this.state, wire.hex(me.userId), 'model', 'create')
+      rules.isEarner(this.state, wire.hex(me.userId))
     ) {
       // the month's day (version 23, 1a, PR 4)
       const [a, b] = [
@@ -619,7 +619,7 @@ export class Workspace {
       type === 'model' &&
       env.action === 'create' &&
       !wire.equal(readers.bytes(env.author), me.userId) &&
-      rules.may(this.state, wire.hex(me.userId), 'model', 'create')
+      rules.isEarner(this.state, wire.hex(me.userId))
     ) {
       // a draft made live, for the other earners (2a, round 2)
       return {

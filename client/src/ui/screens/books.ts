@@ -75,6 +75,7 @@ import {NAME_MAX, TYPE_MAX} from '../../content.ts';
 import {importSheet} from './imports.ts';
 import {betweenMembers} from './debts.ts';
 import * as readers from '../../check.ts';
+import {daysBetween} from '../../months.ts';
 
 /** An account, as the engine lists it. */
 type Account = Result<'accounts'>[number];
@@ -655,7 +656,7 @@ function cardBlock(
   if (!c.statement)
     return html`<p class="help">Its first statement is on ${fullDay(c.next)}.</p>`;
   const today = localDay();
-  const away = Math.round((Date.parse(c.due) - Date.parse(today)) / 86_400_000);
+  const away = daysBetween(today, c.due);
   const when =
     away === 0
       ? 'today'
