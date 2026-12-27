@@ -2232,8 +2232,30 @@ This is an external review of `main` at `6e709b9` (2026-12-27). As for the last 
 - **C.2.12, `countsIn` gives the head and the month:** it changes six money paths. It goes with C.1.1 of the last review (Budget maths in the engine).
 - **C.1.10 and C.2.6, an `ignored` flag for a later create:** it adds a column to the device schema and changes the Log. A pull request of its own.
 - **C.2.2, one `replayControl`:** the three copies give different errors on the snapshot path, the invite path and the workspace. One function can change the words of those errors.
-- **C.3.9, a list of codes (`CODES`):** the words test finds the codes with the TypeScript compiler, and it skips on a phone. The new vectors also show each code that the tests get to.
+- **C.3.9, a list of codes (`CODES`):** done in part 2.
 - **The rest of C.1 to C.3 and the open items of the previous tables:** they are as the report lists them. None of them changes what a user sees.
+
+### Structure, part 2 (the fifth review's fourth pull request)
+
+The release waits for this pull request (the owner, 2026-12-27). It does the items that the third pull request held out, where they were safe to do.
+
+- **C.2.2, one replay of control entries:** `rules.replayControl()` applies the control entries and checks the workspace at the `create` entry. The snapshot path, the invite path and the workspace use it. The workspace now also checks its own ID when it opens.
+- **C.2.11, one reader of log pages:** `logPage()` and the generator `logPages()`. The pull, the control entries of a snapshot and the check use them.
+- **C.1.10 and C.2.6, the `ignored` flag:** a step of the device schema adds `changes.ignored`. `apply()` sets it on a `create` after the first `create` of an entity, and the step sets it on the rows from before. `applied()`, `history()` and `lastActionBy()` read it, and the Log reads `history()`. Thus the action check of an alert (review A.15) also leaves out an ignored `create`.
+- **C.2.12, where an entry counts:** `countsIn()` gives the budget head and the start of the month. The months are those of the budget head of the entry. Budget, the pivot, the page of a budget head and the check for a closed budget head use it.
+- **C.1.8, content rules version 28:** `bad_field` is only for the fields of the change. If a stored record or an answer of the workspace has a field of an incorrect type, the rules throw `StoredMalformed`. The sync then stops at the change. Changes under earlier versions keep their verdicts: the previous `content-v1.json` passes with the new code. The vectors are written again. Each call is now also kept at the version before the newest, thus version 27 keeps its full set of cases (about 3,500 cases, 2.2 MB).
+- **C.3.9, `CODES`:** `content.ts` gives each code of the content rules. The words test checks that each code has words, with no TypeScript compiler, thus it now runs on a phone too. A Node-only test finds each code that a rule returns, and the vectors test checks each verdict against `CODES`.
+- **C.3.6, part, one locale:** `dates.ts` gives `LOCALE` and the words for a short day, a month and a month with its year. The engine and the alerts use them. The screens and `words.ts` use `LOCALE`.
+
+**Choices made while building (structure, part 2):**
+
+- **The workspace checks its own ID when it opens (C.2.2).** Before, only the snapshot path did. A copy of a different workspace stops at open.
+- **A stored field of an incorrect type stops the sync (C.1.8).** It does not refuse the change, because the author did not cause it. This is the same as for other bad data on the device.
+
+**Held out, 2026-12-27 (part 2):**
+
+- **Three items wait:** the split of `Engine` (C.3.3), C.1.7 (typed results of the engine), and the remaining part of C.3.6 (about 47 errors of the engine as codes and data). While this pull request was built, the disk of the build computer became full, and Docker stopped. Without Docker, no type check runs, and these items move or change thousands of lines that only the type check can examine. They wait for a computer with free disk space.
+- **The lower-value items of C.1 to C.3,** as the report lists them. None of them changes what a user sees.
 
 ## Step 7: snapshots
 
