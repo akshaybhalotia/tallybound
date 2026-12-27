@@ -417,6 +417,10 @@ export type EntryOut = {type: string; id: string} & FieldsOut & {
     headName: string | null | undefined;
     loanName: string | null | undefined;
     unsent: boolean;
+    // The common fields of an entry, read once in the engine (review C.1.7).
+    date?: string;
+    amount?: number;
+    note?: string;
   };
 /** Your side of a change to a member account (Engine.yourSide). */
 export type YourSide = {
@@ -2464,3 +2468,18 @@ export const shareKey = (head: Bytes, month: string): string =>
  */
 export const plansOut = (p: wire.Fields): wire.Fields =>
   p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p;
+
+/**
+ * Read the common fields of an entry once, for the screens (review C.1.7).
+ *
+ * @param x - The fields of the entry.
+ * @returns The date, the amount and the note, if the entry has them.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const entryCommon = (
+  x: wire.Fields
+): {date?: string; amount?: number; note?: string} => ({
+  ...(x.date === undefined ? {} : {date: readers.str(x.date, 'date')}),
+  ...(x.amount === undefined ? {} : {amount: readers.num(x.amount, 'amount')}),
+  ...(x.note === undefined ? {} : {note: readers.str(x.note, 'note')}),
+});

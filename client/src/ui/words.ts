@@ -715,7 +715,7 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
         side: y.side === 'from' || y.side === 'to' ? y.side : undefined,
         other: y.other ?? undefined,
       });
-      const date = readers.optStr(n.entry?.date, 'date');
+      const date = n.entry?.date;
       return {
         what,
         meta: `${date ? `${isoDay(date)}. ` : ''}In ${household}`,

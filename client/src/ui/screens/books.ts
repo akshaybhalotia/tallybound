@@ -1003,7 +1003,7 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
     id === me ? 'you' : (name ?? 'someone');
   const by = e.by && e.by !== me ? `. By ${e.byName ?? 'someone'}` : '';
   const isChanged = !!a.balancedSeq && (e.changedSeq ?? 0) > a.balancedSeq;
-  const note = readers.optStr(e.note, 'note');
+  const note = e.note;
   const tag = (
     isChanged
       ? e.changedBy !== me && e.changedByIsUsername

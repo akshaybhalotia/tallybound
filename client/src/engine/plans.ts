@@ -103,6 +103,7 @@ import {
 } from '../models.ts';
 import * as readers from '../check.ts';
 import {
+  entryCommon,
   Refused,
   byDateDesc,
   chainOrder,
@@ -5098,7 +5099,9 @@ export abstract class EnginePlans extends EngineMoney {
             ws.entity('head', readers.bytes(e.fields[k]))?.fields.name
           ) ?? null)
         : undefined;
-    return merged(merged({type, id: wire.hex(id)}, idsOut(e?.fields ?? {})), {
+    const fields = e?.fields ?? {};
+    return merged(merged({type, id: wire.hex(id)}, idsOut(fields)), {
+      ...entryCommon(fields),
       deleted: !!e?.deleted,
       by: made ? wire.hex(made.author) : null,
       at: made?.at ?? null,
