@@ -23,6 +23,13 @@ import * as wire from '../src/wire.ts';
 
 await wire.ready;
 
+/**
+ * Make the record of a model, for the tests.
+ *
+ * @param id - The ID of the model.
+ * @param from - The first day of its month.
+ * @returns The record, with its ID.
+ */
 const model = (id: string, from: string) => ({
   id,
   fields: {
@@ -150,7 +157,12 @@ test('the amount of each place of a scenario: as given, a part, or the rest (rev
   );
 });
 
-// A row of the Log, for the tests.
+/**
+ * Make a row of the Log, for the tests.
+ *
+ * @param x - The fields of the row that the test gives.
+ * @returns The row.
+ */
 const row = (x: Partial<LogRow> & {seq: number}): LogRow => ({
   at: 0,
   by: 'u1',

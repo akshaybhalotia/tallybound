@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **The What-if page and the Log use the same budget model as the Budget** when a month starts before its usual day.
   - **Notifications about a bad saved copy write the day as the alert does,** for example "27 Dec".
   - **Report lost with a passkey:** an account with no password confirms the report with a passkey.
   - **A clear message after too many incorrect passwords:** "Too many incorrect passwords for this username. Sign in with a passkey or a reset link, or try again after one hour."

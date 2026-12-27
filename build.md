@@ -2333,6 +2333,42 @@ The owner answered the decisions on 2026-12-27: 1a, 2b, 3a, 4a, 5a and 6a. This 
 - **The live `join` event goes only to earners.** The stream with no Valkey finds the waiting requests at each poll.
 - **A download continues 3 times at most.** A server that sends the full file again starts the parts again.
 
+### Structure, part 4 (the fifth review's seventh pull request)
+
+This pull request does the engine items that part 3 held out. The screens' items are in a different pull request.
+
+- **C.3.4, the model keyed by month:** `modelsFor()` (models.ts) moves each model to the start of its month as the month's day is now. The Budget, the What-if page and the Log use it. Before, the What-if page (for a draft that is not live) and the Log did not move the models.
+- **C.1.1 and C.2.3, the budget calculations:** `givenInMain()` (months.ts) gives what a head got in a month in the main currency. `expectedAt()`, `ratioAt()` and `totalsOver()` (engine/shared.ts) give the expected income of a month, the ratio in force, and a draft's values over the live ones.
+- **C.2.5, a head's amount in a month:** `planMonth()` (months.ts), for the budget's months and the Analytics cells.
+- **C.1.14 and C.3.2, money logic in the engine:** the statements of a card are `cardStatusOf()` in card.ts, a pure function with a test.
+- **C.1.19, `copyShares`:** `sharesOf()` (home.ts) and `shareUpdate()` (engine/shared.ts) do its two calculations, with tests. `undoImport` splits each key one time.
+- **C.1.7, the write side:** `syncIfOnline()` replaces eight copies of "sync, but an offline device continues". `writeRecord()` replaces seven copies of "create or update the record of the workspace".
+- **C.1.16, the length of `log()`:** the passes after the main loop are `markOpenCloses`, `addRepeats`, `memberRows`, `foldLogRows` and `logPeople`. `buildLog` is about 255 lines, from about 345.
+- **C.1.11, the rule shapes in `content.ts`:** `exactly()` (a map with exactly the given fields), `partsOf()` (parts that total 100%), `choiceOk()` and `choiceKeys()` (the choice of a target), `madeByOther()` (the `made_by` check) and `OWED` (the money fields of a debt and a settle entry). The 3,540 content vectors pass. A new test of a target's answer passes on the code from before and after this change.
+- **C.1.18, `saveImport`:** the check of each transfer uses a context that has the import record, as the outbox writes it first. Thus each transfer gets one check, the same as when the device sends it. This needs no new version of the content rules.
+- **C.1.22:** `placeAmounts` has a test.
+
+**Choices made while building (structure, part 4):**
+
+- **The What-if page and the Log now use the moved models (C.3.4).** This changes what they show only after a month started early. They then agree with the Budget.
+- **`saveImport` does not need a rules version 29 (C.1.18).** The rules already read the import through `importRec`, so a context with the record gives the correct check. A transfer with no account of the import is now refused before the save, not when it is sent. The app makes no such transfer.
+- **The Home-income ratio keeps its fallback to the first ratio (C.2.3).** Home's own code in the screens is not in this pull request.
+
+**Done before this pull request (noted, 2026-12-28):** the 30-second timeout already marks a change that can be on the server (`ApiError`'s fourth value), and a download already has an idle timeout and a size limit (C.1.13 of the report's first list, and C.3.8).
+
+**Kept, with the reason (2026-12-28):**
+
+- **`evenly` (debts.ts) stays next to `split` (home.ts).** It gives the same result as `split` with equal parts, and its name tells what it does.
+- **The draft's own `perMonth` stays (C.2.5).** It reads a plan that already has all its fields, and a target there needs the saved money.
+- **The main loop of `buildLog` stays as one loop (C.1.16).** Each step uses the state of the steps before it.
+- **The inverse rate in `draftFromScenario` stays inline (C.3.2).** It is the only place that changes an amount in the main currency into the currency of a head.
+
+**Held out, 2026-12-28 (part 4):**
+
+- **The month's day filed as `model` (C.1.8).** A kind of its own needs a schema step for the notifications that each device keeps. The words can stay as they are. The owner decides if the schema step is worth it.
+- **The screens' items:** the What-if "Now" in the screen (C.3.2), the percent parsing at four places (C.1.2), the date maths in `monthday.ts` and the Analytics pages (C.1.14), the entry sheet's save modes (C.1.3), the hand-written loads (C.1.6), the loan helpers (C.3), the danger sheets (C.1.21), the palette and Analytics tables (C.2.11) and the settings poll (C.1.21). These are in the pull request for the screens.
+- **`SAFE_AGAIN` is written by hand (carried).** As part 3 tells.
+
 ### Structure, part 5 (the fifth review's eighth pull request)
 
 This pull request does the items of the screens that part 3 held out. The app does the same things, and its words do not change.

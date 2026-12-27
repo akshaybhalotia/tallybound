@@ -3289,6 +3289,12 @@ export abstract class EngineMoney extends EngineSnapshots {
     const base = ws.context();
     const ctx: Context = {
       ...base,
+      /**
+       * Get the record of an import, also of this import.
+       *
+       * @param x - The ID of the import.
+       * @returns The record, or null if there is none.
+       */
       importRec: x => (wire.equal(x, id) ? record : base.importRec(x)),
     };
     for (const t of [
