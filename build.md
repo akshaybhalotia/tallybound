@@ -2304,7 +2304,7 @@ This pull request does the items that part 2 held out, where they were safe to d
 
 The owner answered the decisions on 2026-12-27: 1a, 2b, 3a, 4a, 5a and 6a. This pull request also does the items that needed no question.
 
-- **1a, the lockout text:** after 100 incorrect passwords in one hour for a username, the server refuses with the code `too_many_passwords`. `words.ts` has one text for it: "Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour."
+- **1a, the lockout text:** after 100 incorrect passwords in one hour for a username, the server refuses with the code `too_many_passwords`. `words.ts` has one text for it: "Too many incorrect passwords for this username. Sign in with a passkey or a reset link, or try again after one hour."
 - **2b, Report lost with a passkey:** an account with no password confirms the report with a passkey. `hasPassword()` tells the screen. The sheet then has no password field, and `revokeDevice` asks for a recent passkey check. The server already let such an account replace its keys. A test now shows it.
 - **3a, Dismiss all:** the list of the changes that did not count already had Dismiss all. It now asks first, in a sheet.
 - **4a, invites work for 30 days at most:** the server refuses an invite with a later end (`invite_too_long`). The check is at append, not in the replay of the log. Thus the vectors and old logs stay valid. The app makes 7-day invites, and has no setting for the time.

@@ -2,7 +2,7 @@
 
   - **Notifications about a bad saved copy write the day as the alert does,** for example "27 Dec".
   - **Report lost with a passkey:** an account with no password confirms the report with a passkey.
-  - **A clear message after too many incorrect passwords:** "Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour."
+  - **A clear message after too many incorrect passwords:** "Too many incorrect passwords for this username. Sign in with a passkey or a reset link, or try again after one hour."
   - **Dismiss all asks first,** in the list of the changes that did not count.
   - **An invite can work for 30 days at most.** The server refuses a longer one. The app makes 7-day invites.
   - **Sign-out tells you about a device sign-out that did not finish.** Only this device can finish it.

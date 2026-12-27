@@ -518,8 +518,8 @@ def signin(request):
         raise ApiError(
             429,
             "too_many_passwords",
-            "Too many incorrect passwords for this username. Sign in with your "
-            "recovery code or a passkey, or try again after one hour.",
+            "Too many incorrect passwords for this username. Sign in with a "
+            "passkey or a reset link, or try again after one hour.",
         )
     if user and user.has_password:
         ok = user.check_password(wire.b64e(auth_key))
