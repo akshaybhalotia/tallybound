@@ -2,6 +2,7 @@
 // The file holds the "Repeats" rows on Add, and "Repeating" in More.
 // It also holds the page of a rule, and the entries that wait for a yes.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
@@ -116,7 +117,7 @@ export function howOften(r: HowOftenIn): string {
   if (r.unit === 'm')
     return `${each} on the ${r.last_day ? 'last day' : ordinal(+r.start.slice(8, 10))}`;
   if (r.unit === 'y')
-    return `${each} on ${r.last_day ? 'the last day of ' : ''}${new Date(`${r.start}T00:00:00Z`).toLocaleDateString('en-GB', {day: r.last_day ? undefined : 'numeric', month: 'long', timeZone: 'UTC'})}`;
+    return `${each} on ${r.last_day ? 'the last day of ' : ''}${new Date(`${r.start}T00:00:00Z`).toLocaleDateString(LOCALE, {day: r.last_day ? undefined : 'numeric', month: 'long', timeZone: 'UTC'})}`;
   return each;
 }
 

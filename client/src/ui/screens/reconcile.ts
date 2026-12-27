@@ -7,6 +7,7 @@
 // Only earners can reconcile. A connection is necessary for this screen.
 // This device keeps the ticks until the account balances (asked: 1a).
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import {
@@ -544,7 +545,7 @@ function balanced(
   const money = formatAmount(owedSign(a) * s.bank, a.currency, a.minor);
   return html`<div class="empty">
     <ib-illustration name="scales"></ib-illustration>
-    <div class="balanced"><span class="stamp">Balanced<small>${new Date(+s.date.slice(0, 4), +s.date.slice(5, 7) - 1, +s.date.slice(8, 10)).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}</small></span>
+    <div class="balanced"><span class="stamp">Balanced<small>${new Date(+s.date.slice(0, 4), +s.date.slice(5, 7) - 1, +s.date.slice(8, 10)).toLocaleDateString(LOCALE, {day: 'numeric', month: 'short', year: 'numeric'})}</small></span>
       <h1 class="title">${a.name} balances</h1>
       <div class="eq"><span>The bank says</span><span class="amt">${money}</span><span>Tallybound says</span><span class="amt">${money}</span></div></div>
     <p>Next time, you tick only the entries after ${isoDay(s.date)}.</p>

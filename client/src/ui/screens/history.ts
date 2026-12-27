@@ -4,6 +4,7 @@
 // Restore is for the users who can add a record of that kind.
 // The histories of accounts are only to read.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import {call, error, loadOnce, screenState, sentence} from '../util.ts';
@@ -101,7 +102,7 @@ const shown = (v: string | null) =>
  * @returns The time.
  */
 const clock = (ms: number) =>
-  new Date(ms).toLocaleTimeString('en-GB', {
+  new Date(ms).toLocaleTimeString(LOCALE, {
     hour: '2-digit',
     minute: '2-digit',
   });

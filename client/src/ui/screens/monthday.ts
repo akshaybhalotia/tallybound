@@ -3,6 +3,7 @@
 // - Start the next month early, and undo this on the same day (4b, PR 4).
 // All the other items in the menu open their own screens (3a).
 import {html, nothing} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import {call, error, offline} from '../util.ts';
 import {isoDay, localDay, monthWord} from '../words.ts';
@@ -62,7 +63,7 @@ const settingWords = (x: Setting) =>
  * @returns The day in the short form.
  */
 const short = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
+  new Date(`${iso}T00:00:00`).toLocaleDateString(LOCALE, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

@@ -5,6 +5,7 @@
 // Spends and refunds work offline. The other forms work only with a
 // connection.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import {styleMap} from 'lit/directives/style-map.js';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
@@ -1204,7 +1205,7 @@ const parts = (pcts: Record<string, string>): Share[] | null => {
  * @returns The percent as text, for example "12.5%".
  */
 const pct = (part: number) =>
-  `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
+  `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 
 /** A current member of the household. */
 type Member = Result<'members'>[number];

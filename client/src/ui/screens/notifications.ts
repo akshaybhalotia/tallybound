@@ -4,6 +4,7 @@
 // Each row opens the screen of its item, with its household selected.
 // Activity (spends and budgets) is in the Log, not on this screen.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import {call, deviceWord, loadOnce, screenState} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
@@ -64,7 +65,7 @@ export function notifications(app: App): TemplateResult {
 function row(app: App, n: Note): TemplateResult {
   const w = app.workspaces.find(x => x.id === n.workspaceId);
   const r = noteRow(n, wsName(w));
-  const time = new Date(n.at).toLocaleTimeString('en-GB', {
+  const time = new Date(n.at).toLocaleTimeString(LOCALE, {
     hour: '2-digit',
     minute: '2-digit',
   });
