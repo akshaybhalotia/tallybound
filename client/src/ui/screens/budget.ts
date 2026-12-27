@@ -1003,7 +1003,7 @@ function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
  */
 export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
   const into = e.moved > 0;
-  const note = readers.optStr(e.note, 'note');
+  const note = e.note;
   // The name of a head that stopped into this head (3a, PR 2).
   const was = e.wasHead ? ` (was ${e.wasHead})` : '';
   const [icon, title, meta] =
