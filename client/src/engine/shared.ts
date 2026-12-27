@@ -2158,6 +2158,28 @@ export const headChanged = (
   !!(wire.isFields(own.answer) && own.answer.choice) ||
   !wire.same(stopOf(own) ?? undefined, wasStop ?? undefined);
 /**
+ * Find the fields of a copied share that must change.
+ *
+ * The head and the month name the share, so they do not change. A field stays
+ * after a change sets it, thus a share with no amount in the main currency
+ * any more sets it to 0.
+ *
+ * @param had - The fields of the share now.
+ * @param want - The fields that the share must have.
+ * @returns The fields to send, or an empty record if none change.
+ */
+export function shareUpdate(had: wire.Fields, want: wire.Fields): wire.Fields {
+  const diff = Object.fromEntries(
+    Object.entries(want).filter(
+      ([n, v]) => n !== 'head' && n !== 'month' && !wire.same(had[n], v)
+    )
+  );
+  if (had.amount_main !== undefined && want.amount_main === undefined)
+    diff.amount_main = 0;
+  return diff;
+}
+
+/**
  * Get the expected income of a month (build.md, Income).
  *
  * @param w - The fields of the workspace.

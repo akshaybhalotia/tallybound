@@ -107,6 +107,52 @@ export interface ShareMonth {
   byMember: Map<string, MemberShare>;
 }
 
+// The share of one member for one month and currency, as the personal
+// workspace keeps it.
+export interface MyShare {
+  start: string;
+  currency: string;
+  amount: number;
+  heads: Array<{name: string; amount: number}>;
+  amount_main?: number;
+}
+
+/**
+ * Get the shares of one member, to copy into the personal workspace.
+ *
+ * The share also has its amount in the main currency of the member, at the
+ * rate of Home, if Home's main currency is the member's main currency and the
+ * share is in another currency (8b, 19b).
+ *
+ * @param months - The shares of all the members (`shareMonths`).
+ * @param member - The member.
+ * @param myMain - The main currency of the personal workspace.
+ * @param homeMain - The main currency of Home.
+ * @returns The shares of the member, by month and currency.
+ */
+export function sharesOf(
+  months: ShareMonth[],
+  member: string,
+  myMain: string | undefined,
+  homeMain: string | null | undefined
+): MyShare[] {
+  return months.flatMap(m => {
+    const s = m.byMember.get(member);
+    if (!s) return [];
+    return [
+      {
+        start: m.start,
+        currency: m.currency,
+        amount: s.amount,
+        heads: s.heads,
+        ...(m.currency !== myMain && homeMain === myMain
+          ? {amount_main: s.main}
+          : {}),
+      },
+    ];
+  });
+}
+
 /**
  * Calculate the share of each member of the budget heads of the household.
  *
