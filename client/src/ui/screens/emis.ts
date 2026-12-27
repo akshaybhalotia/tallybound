@@ -40,27 +40,17 @@ import {may, meHex} from './entries.ts';
 import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
 import * as readers from '../../check.ts';
+import type {EntryFields} from '../../records.ts';
 
 /**
  * An EMI to edit, or a transfer to change into an EMI, as the screens give it.
  * The code reads its fields where it uses them.
  */
-export type EmiEntry = ByWhom & {
-  id?: string;
-  unsent?: boolean;
-  account?: unknown;
-  date?: unknown;
-  due?: unknown;
-  head?: unknown;
-  note?: unknown;
-  whose?: unknown;
-  amount?: unknown;
-  principal?: unknown;
-  amount_head?: unknown;
-  amount_main?: unknown;
-  from?: unknown;
-  to?: unknown;
-};
+export type EmiEntry = ByWhom &
+  EntryFields & {
+    id?: string;
+    unsent?: boolean;
+  };
 
 /**
  * Read the value of the input or the select that an event came from.
@@ -143,7 +133,7 @@ export async function emiSheet(
     readers.str
   );
   const dues = unrecorded(loan, entries, e?.id);
-  const transferDate = readers.optStr(transfer?.date, 'date');
+  const transferDate = transfer?.date;
   const firstDue = transfer
     ? (dues
         .filter(d => transferDate !== undefined && d <= transferDate)
@@ -156,10 +146,10 @@ export async function emiSheet(
     ? {
         account: readers.str(e.account, 'account'),
         date: readers.str(e.date, 'date'),
-        due: readers.optStr(e.due, 'due') ?? '',
-        head: readers.optStr(e.head, 'head') ?? '',
-        note: readers.optStr(e.note, 'note') ?? '',
-        whose: readers.optStr(e.whose, 'whose') ?? me,
+        due: e.due ?? '',
+        head: e.head ?? '',
+        note: e.note ?? '',
+        whose: e.whose ?? me,
         amount: typedAmount(readers.num(e.amount, 'amount'), loan),
         typed: true,
         principal: typedAmount(readers.num(e.principal, 'principal'), loan),
@@ -169,14 +159,11 @@ export async function emiSheet(
           loan
         ),
         amountHead: e.amount_head
-          ? typedAmount(
-              readers.num(e.amount_head, 'amount_head'),
-              heads.find(h => h.id === e.head) ?? loan
-            )
+          ? typedAmount(e.amount_head, heads.find(h => h.id === e.head) ?? loan)
           : '',
         amountMain:
           e.amount_main && wsCurrency
-            ? typedAmount(readers.num(e.amount_main, 'amount_main'), {
+            ? typedAmount(e.amount_main, {
                 currency: wsCurrency,
                 minor: minorUnits(wsCurrency),
               })
@@ -184,13 +171,12 @@ export async function emiSheet(
       }
     : {
         account: transfer
-          ? (readers.optStr(paid ? transfer.from : transfer.to, 'account') ??
-            '')
+          ? ((paid ? transfer.from : transfer.to) ?? '')
           : (last?.account ?? accounts.find(a => !a.closed)?.id ?? ''),
         date: transferDate ?? (firstDue && firstDue < today ? firstDue : today),
         due: firstDue ?? '',
         head: last?.head ?? heads[0]?.id ?? '',
-        note: readers.optStr(transfer?.note, 'note') ?? '',
+        note: transfer?.note ?? '',
         whose: last?.whose ?? me,
         amount: transfer
           ? typedAmount(readers.num(transfer.amount, 'amount'), loan)
@@ -393,7 +379,7 @@ export async function emiSheet(
         : paid
           ? `EMI for ${loan.name}`
           : `EMI from ${lentTo ?? loan.name}`;
-    const eDue = readers.optStr(e?.due, 'due');
+    const eDue = e?.due;
     const offered = e ? (eDue ? [eDue] : []) : dues;
     const line =
       s && i !== null
