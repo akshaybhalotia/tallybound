@@ -259,6 +259,11 @@ these tests and the cause for each. In each test, the app works as its design te
 - The SQL console: it is only for screens with a width of 900 px or more. A phone has a smaller width.
 - The command palette: the test is for a screen height that is different from the height of the phone.
 - Snapshots, Backups: on an iPhone, the screen shows "this phone", but the test looks for the words for a laptop.
+- What is running, and the updates: these tests use `page.request` of Playwright, and the driver of the phone does not
+  have it. CI runs them.
+- The user guide: the test server of `bin/device` does not build the guide. The image builds it, and CI runs these
+  tests.
+- The loader: the test emulates less motion, and the driver of the phone cannot do this. CI runs it.
 
 Some tests skip in browsers other than Chromium only because they use the tools of Playwright. The phone runs these
 tests, because the proxy does the same work: it goes offline, or it holds back a download. The list `PLAYWRIGHT_ONLY`

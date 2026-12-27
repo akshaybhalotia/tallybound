@@ -298,7 +298,7 @@ const enabled = (el) => !(el.disabled || el.closest("fieldset[disabled]") || el.
  * @param el - The element.
  * @returns True if it is an enabled field that is not read-only.
  */
-const editable = (el) => enabled(el) && !el.readOnly && (el.matches("input, textarea, select") || el.isContentEditable);
+const editable = (el) => enabled(el) && !el.readOnly && (el.matches("input, textarea, select") || el.isContentEditable === true);
 /**
  * Tell if the elements are actionable, as Playwright does.
  *

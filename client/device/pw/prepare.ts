@@ -34,6 +34,26 @@ const NOT_ON_A_PHONE: Array<[string, string]> = [
     "snapshots: Backups' saved copy, and Check this workspace",
     'the screen names the device: on an iPhone it says "this phone", where the test expects a laptop\'s words',
   ],
+  [
+    "what's running: refused signed out",
+    "it uses Playwright's page.request, which the phone's driver does not have",
+  ],
+  [
+    'updates: this version, checked against the published releases',
+    "it uses Playwright's page.request, which the phone's driver does not have",
+  ],
+  [
+    'the guide works in its sandbox',
+    'the test server of bin/device does not build the guide; the image does',
+  ],
+  [
+    'a page that the guide does not have',
+    'the test server of bin/device does not build the guide; the image does',
+  ],
+  [
+    'the logo moves in each state of the loader',
+    "it emulates less motion, which the phone's driver cannot do",
+  ],
 ];
 await rm(out, {recursive: true, force: true});
 await mkdir(out, {recursive: true});
@@ -62,7 +82,8 @@ for (const f of (await readdir('e2e')).filter(x => x.endsWith('.spec.ts'))) {
       )
     );
     if (at < 0) continue;
-    const body = s.indexOf('{\n', at) + 2;
+    // The body starts after the arrow: the parameters can be on more lines.
+    const body = s.indexOf('=> {\n', at) + 5;
     s = `${s.slice(0, body)}  test.skip(true, ${JSON.stringify(`on a phone: ${why}`)});\n${s.slice(body)}`;
     seen.add(title);
   }
