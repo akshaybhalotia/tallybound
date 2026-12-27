@@ -2889,6 +2889,23 @@ export abstract class EngineCore {
   }
 
   /**
+   * Sync a workspace. An offline device keeps its changes for the next sync
+   * (review C.1.7).
+   *
+   * @param hex - The hex of the workspace.
+   * @param topUps - As for `sync`.
+   * @throws ApiError if the sync fails for a cause other than offline.
+   */
+  protected async syncIfOnline(
+    hex: string,
+    topUps: 'wait' | 'after' = 'wait'
+  ): Promise<void> {
+    await this.sync(hex, topUps).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
+  }
+
+  /**
    * Sync a workspace, then do its top-ups.
    *
    * @param hex - The id of the workspace, as hex.

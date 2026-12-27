@@ -194,13 +194,7 @@ export abstract class EngineMoney extends EngineSnapshots {
   async setMainCurrency(hex: string, currency: string): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    await this.write(
-      hex,
-      'workspace',
-      ws.id,
-      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
-      {currency}
-    );
+    await this.writeRecord(hex, ws, {currency});
   }
 
   /**
@@ -1185,10 +1179,7 @@ export abstract class EngineMoney extends EngineSnapshots {
         await put(id, 'create', w.fields);
     }
     if (!wrote && !failed) this.copied.set(home.hex, at);
-    if (wrote)
-      await this.sync(personal, 'after').catch(e => {
-        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-      });
+    if (wrote) await this.syncIfOnline(personal, 'after');
   }
 
   /**
@@ -1587,10 +1578,7 @@ export abstract class EngineMoney extends EngineSnapshots {
           w
         );
     if (!wrote && !failed) this.shared.set(home.hex, at);
-    if (wrote)
-      await this.sync(personal, 'after').catch(e => {
-        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-      });
+    if (wrote) await this.syncIfOnline(personal, 'after');
   }
 
   /**
@@ -1807,9 +1795,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       'create',
       {...this.withMain(ws, r.kind, idsIn(r.first)), rule: id, rule_due: start}
     );
-    await this.sync(hex).catch(e => {
-      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-    });
+    await this.syncIfOnline(hex);
     return wire.hex(id);
   }
 
@@ -1886,9 +1872,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     if (!old.ends || readers.str(old.ends) > from)
       this.toOutbox(ws, 'rule', wire.fromHex(id), 'update', {ends: from});
     this.toOutbox(ws, 'rule', nid, 'create', rule);
-    await this.sync(hex).catch(e => {
-      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-    });
+    await this.syncIfOnline(hex);
     return wire.hex(nid);
   }
 
@@ -2642,13 +2626,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       ...(p.at ? {remind_at: p.at} : {}),
       ...(p.off ? {remind_off: p.off} : {}),
     };
-    await this.write(
-      ps,
-      'workspace',
-      ws.id,
-      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
-      fields
-    );
+    await this.writeRecord(ps, ws, fields);
   }
 
   /**
@@ -3795,9 +3773,7 @@ export abstract class EngineMoney extends EngineSnapshots {
         {head: wire.fromHex(head)},
         false
       );
-    await this.sync(hex).catch(e => {
-      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-    });
+    await this.syncIfOnline(hex);
   }
 
   // Groups, budget heads, moves, the month's day and the ratio of Home need a
@@ -3953,9 +3929,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     }));
     each.forEach((x, i) => this.toOutbox(ws, 'debt', ids[i], 'create', x));
     this.emit({type: 'workspace', id: hex});
-    await this.sync(hex).catch(e => {
-      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
-    });
+    await this.syncIfOnline(hex);
     return ids.map(wire.hex);
   }
 
@@ -4516,12 +4490,6 @@ export abstract class EngineMoney extends EngineSnapshots {
   async setMonthDay(hex: string, day: number): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    await this.write(
-      hex,
-      'workspace',
-      ws.id,
-      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
-      {month_day: day}
-    );
+    await this.writeRecord(hex, ws, {month_day: day});
   }
 }
