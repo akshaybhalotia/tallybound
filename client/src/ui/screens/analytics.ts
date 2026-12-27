@@ -56,8 +56,7 @@ const state = screenState<State>(() => ({}));
  * @returns The class, for example "g-neutral" if the group has no color.
  * @throws `Malformed` if the `colour` of the group is not text.
  */
-const gc = (g?: Readonly<Record<string, unknown>>) =>
-  `g-${readers.optStr(g?.colour, 'colour') ?? 'neutral'}`;
+const gc = (g?: {colour?: string | null}) => `g-${g?.colour ?? 'neutral'}`;
 /**
  * Write the short name of a month, for example "Jan".
  *

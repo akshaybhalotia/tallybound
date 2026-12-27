@@ -1,6 +1,7 @@
 // The entries. This file holds the Add list. It also holds the sheets that
 // add, change and delete a transfer or income (build.md, Step 2). These sheets
 // must have a connection. The spends, refunds and moves are in budget.ts.
+import type {EntryFields} from '../../records.ts';
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
@@ -38,7 +39,8 @@ import * as readers from '../../check.ts';
  * The entry is as the Log, the page of an account, or the screen that
  * reconciles an account has it. The code reads its fields where it uses them.
  */
-export type OpenedEntry = Readonly<Record<string, unknown>> & {id: string};
+export type OpenedEntry = Readonly<Record<string, unknown>> &
+  EntryFields & {id: string};
 /** The account that an entry starts from: its ID and its currency. */
 export type Preset = {id: string; currency: string; minor: number};
 /** The account that the Add list starts from, on the page of the account. */
@@ -331,21 +333,21 @@ export async function entrySheet(
     (into ? open.find(a => a.id !== preset?.id)?.id : preset?.id) ??
     open[0]?.id ??
     '';
-  const amountTo = readers.optNum(e?.amount_to, 'amount_to');
+  const amountTo = e?.amount_to;
   const v: EntryForm = e
     ? {
         amount: typedAmount(
           readers.num(e.amount, 'amount'),
           byId(transfer ? e.from : e.account) ?? {currency: 'XXX', minor: 2}
         ),
-        from: readers.optStr(e.from, 'from') ?? '',
-        to: readers.optStr(e.to, 'to') ?? '',
-        account: readers.optStr(e.account, 'account') ?? '',
+        from: e.from ?? '',
+        to: e.to ?? '',
+        account: e.account ?? '',
         amountTo: amountTo ? typedAmount(amountTo, byId(e.to)!) : '',
-        kind: readers.optStr(e.kind, 'kind') ?? '',
-        whose: readers.optStr(e.whose, 'whose'),
+        kind: e.kind ?? '',
+        whose: e.whose,
         date: readers.str(e.date, 'date'),
-        note: readers.optStr(e.note, 'note') ?? '',
+        note: e.note ?? '',
         head: null,
         amountMain: '',
         tags: [],
@@ -402,7 +404,7 @@ export async function entrySheet(
   const rep = newRepeat();
   // The budget head stays when someone changes the entry. But only the Record
   // transfer of an earner sets it (8a).
-  v.head = forHead?.head ?? readers.optStr(e?.head, 'head') ?? null;
+  v.head = forHead?.head ?? e?.head ?? null;
   const headName =
     forHead?.name ?? readers.optStr(e?.headName, 'headName') ?? null;
   // It is possible that a transfer into a loan taken, or out of a loan given,
@@ -466,7 +468,7 @@ export async function entrySheet(
     !!a &&
     needsMain(a.currency, main) &&
     (!transfer || (!!b && needsMain(b.currency, main)));
-  const amountMain = readers.optNum(e?.amount_main, 'amount_main');
+  const amountMain = e?.amount_main;
   v.amountMain =
     amountMain && main
       ? typedAmount(amountMain, {currency: main, minor: minorUnits(main)})

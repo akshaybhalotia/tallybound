@@ -89,6 +89,7 @@ import {
   uuid,
   zone,
   entryRow,
+  entryOut,
   type AccountView,
   type Budget,
   type Bytes,
@@ -525,7 +526,9 @@ export abstract class EngineMoney extends EngineSnapshots {
     );
     const entries = r.on
       .filter(x => !r.ticked.has(wire.hex(x.e.id)))
-      .map(x => merged(entryRow(this.entryJson(ws, x.e.type, x.e.id)), {moved: x.n}))
+      .map(x =>
+        merged(entryRow(this.entryJson(ws, x.e.type, x.e.id)), {moved: x.n})
+      )
       .toSorted(
         (p, q) =>
           readers.str(p.date).localeCompare(readers.str(q.date)) ||
@@ -2517,7 +2520,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       amount: num(e.amount, 'amount') ?? null,
       currency: str(account?.currency, 'currency') ?? null,
       minor: num(account?.minor, 'minor') ?? null,
-      entry: idsOut(e),
+      entry: entryOut(e),
     };
   }
 
@@ -2557,7 +2560,7 @@ export abstract class EngineMoney extends EngineSnapshots {
           .filter(d => d.state !== 'made')
           .map(d => ({
             ...d,
-            entry: idsOut(this.ruleEntry(r, d.due)),
+            entry: entryOut(this.ruleEntry(r, d.due)),
             once: !!onceFor(r, d.due),
           }));
     const made = ws
@@ -2654,7 +2657,7 @@ export abstract class EngineMoney extends EngineSnapshots {
             id: wire.hex(id),
             due,
             rule: this.ruleSummary(ws, readers.bytes(d.rule), r.fields),
-            entry: idsOut({
+            entry: entryOut({
               ...this.ruleEntry(r.fields, due),
               ...(last?.amount !== undefined ? {amount: last.amount} : {}),
             }),

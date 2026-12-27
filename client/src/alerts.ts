@@ -120,7 +120,7 @@ export function modelText(
 // - "Partner changed the month's day to the last working day, from February"
 // - "Partner started January early, on 27 Dec"
 // - "Partner undid January's early start"
-type DayFields = {days?: unknown; early?: unknown};
+type DayFields = Readonly<Record<string, unknown>>;
 /**
  * Get the name of a month.
  *
