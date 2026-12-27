@@ -6,7 +6,7 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
-from push.models import drop_alerts
+from push.models import remove_queued
 
 from . import log as wslog
 from . import projection
@@ -71,10 +71,7 @@ def release_due(batch: int = 200) -> int:
                     e.reason,
                 )
                 dropped = items.pop(e.index)
-                # No person gets a notification about an entry that the
-                # server will not make (review A.24).
-                drop_alerts([dropped.change_id])
-                dropped.delete()
+                remove_queued(QueuedChange.objects.filter(pk=dropped.pk))
                 continue
             except projection.Damaged:
                 log.exception(

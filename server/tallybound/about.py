@@ -105,9 +105,11 @@ def migrations() -> dict[str, str]:
     :returns: A dict from the name of the Django app to the name of its last
         migration.
     """
+    # The apps of Tallybound: the installed apps that are not Django's own.
+    ours = [a for a in settings.INSTALLED_APPS if not a.startswith("django.")]
     latest = {}
     for app, name in MigrationRecorder.Migration.objects.filter(
-        app__in=("accounts", "workspaces", "push")
+        app__in=ours
     ).values_list("app", "name"):
         latest[app] = max(latest.get(app, ""), name)
     return latest

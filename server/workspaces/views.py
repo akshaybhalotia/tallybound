@@ -20,7 +20,7 @@ from accounts.devices import current_device
 from accounts.models import Device
 from accounts.views import recently_reauthed, require_recent_reauth
 from push import alerts
-from push.models import drop_alerts
+from push.models import remove_queued
 from tallybound import live, wire
 from tallybound.http import ApiError, api, error_response, field, from_ms
 
@@ -397,8 +397,7 @@ def withdraw_queued(request, workspace_id):
     with transaction.atomic():
         # The user who can remove a change also removes its notifications
         # (review A.24).
-        drop_alerts(qs.values_list("change_id", flat=True))
-        n, _ = qs.delete()
+        n = remove_queued(qs)
     return {"withdrawn": n}
 
 
