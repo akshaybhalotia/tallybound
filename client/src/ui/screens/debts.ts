@@ -51,7 +51,6 @@ type Choice = {
   member?: boolean;
   owner?: string;
 };
-const optStr = readers.opt(readers.str);
 
 /**
  * Read a field of a record that the type of the record does not include.
@@ -185,7 +184,7 @@ function debtRow(app: App, d: Debts, x: Row): TemplateResult {
   const debt = x.type === 'debt';
   const what =
     x.type === 'debt'
-      ? optStr(field(x, 'note'), 'note') || 'Paid for someone'
+      ? readers.optStr(field(x, 'note'), 'note') || 'Paid for someone'
       : `${personName(d, x.paid_by)} settled with ${lower(personName(d, x.paid_to))}`;
   const meta =
     x.type === 'debt'
@@ -412,7 +411,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
  * @throws `Malformed` if the note of the debt is not text.
  */
 function editDebt(app: App, d: Debts, e: DebtRec): void {
-  const was = optStr(field(e, 'note'), 'note');
+  const was = readers.optStr(field(e, 'note'), 'note');
   const v: {amount: string; date: string; note: string} = {
     amount: typedAmount(e.amount, {
       currency: e.currency,
@@ -682,7 +681,7 @@ const option = (sel: string) => (a: Choice) =>
  * @throws `Malformed` if the note of the settling is not text.
  */
 function settledSheet(app: App, d: Debts, s: SettleRec): void {
-  const note = optStr(s.note, 'note');
+  const note = readers.optStr(s.note, 'note');
   /**
    * Make the sheet.
    *
@@ -772,7 +771,7 @@ export function debtWords(
         ? `${fors.slice(0, -1).join(', ')} and ${fors.at(-1)}`
         : fors[0];
     return {
-      title: optStr(f.note, 'note') || 'Paid for someone',
+      title: readers.optStr(f.note, 'note') || 'Paid for someone',
       meta: `${cap(who(id('paid_by')))} paid for ${list}. Debt, ${verb} by ${by}`,
     };
   }

@@ -55,7 +55,7 @@ const state = screenState<State>(() => ({}));
  * @throws `Malformed` if the `colour` of the group is not text.
  */
 const gc = (g?: Readonly<Record<string, unknown>>) =>
-  `g-${readers.opt(readers.str)(g?.colour, 'colour') ?? 'neutral'}`;
+  `g-${readers.optStr(g?.colour, 'colour') ?? 'neutral'}`;
 /**
  * Write the short name of a month, for example "Jan".
  *

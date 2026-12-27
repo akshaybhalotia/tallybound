@@ -837,7 +837,7 @@ export class Workspace {
    */
   lastActionBy(type: string, id: Bytes, author: Bytes): string | null {
     return (
-      readers.opt(readers.str)(
+      readers.optStr(
         this.db.selectValue(
           "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1",
           [type, id, author]
@@ -1027,16 +1027,16 @@ export class Workspace {
               client_time, verdict, server_fault, entry_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
           e.seq,
-          readers.opt(readers.bytes)(env?.change_id) ?? null,
-          readers.opt(readers.bytes)(env?.author) ?? null,
-          readers.opt(readers.bytes)(env?.device_id) ?? null,
-          readers.opt(readers.str)(env?.entity_type) ?? null,
-          readers.opt(readers.bytes)(env?.entity_id) ?? null,
-          readers.opt(readers.str)(env?.action) ?? null,
+          readers.optBytes(env?.change_id) ?? null,
+          readers.optBytes(env?.author) ?? null,
+          readers.optBytes(env?.device_id) ?? null,
+          readers.optStr(env?.entity_type) ?? null,
+          readers.optBytes(env?.entity_id) ?? null,
+          readers.optStr(env?.action) ?? null,
           payload ?? null,
-          readers.opt(readers.num)(env?.seen_seq) ?? null,
-          readers.opt(readers.num)(env?.epoch) ?? null,
-          readers.opt(readers.num)(env?.client_time) ?? null,
+          readers.optNum(env?.seen_seq) ?? null,
+          readers.optNum(env?.epoch) ?? null,
+          readers.optNum(env?.client_time) ?? null,
           code,
           serverFault ? 1 : 0,
           entryHash,

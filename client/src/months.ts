@@ -43,7 +43,7 @@ export type DaySet = {from: string; day?: number; rule?: 'last_working'};
  */
 export function readDaySet(v: unknown, what = 'days'): DaySet {
   const r = readers.rec(v, what);
-  const day = readers.opt(readers.num)(r.day, `${what}.day`);
+  const day = readers.optNum(r.day, `${what}.day`);
   if (r.rule !== undefined && r.rule !== 'last_working')
     throw new readers.Malformed(`${what}.rule: expected last_working`);
   return {
@@ -265,7 +265,7 @@ export function dayOf(iso: string, day: Day): {n: number; of: number} {
 export function monthDays(
   w: {month_day?: unknown; days?: unknown; early?: unknown} | undefined
 ): Day {
-  const base = readers.opt(readers.num)(w?.month_day) ?? 1;
+  const base = readers.optNum(w?.month_day) ?? 1;
   const days = readers.listOf(w?.days ?? [], readDaySet, 'days');
   const early = readers.listOf(w?.early ?? [], readEarly, 'early');
   return days.length || early.length ? {base, days, early} : base;
@@ -363,7 +363,7 @@ export const inMain = (
   amount: number,
   amountMain: unknown
 ): number =>
-  currency === main ? amount : (readers.opt(readers.num)(amountMain) ?? 0);
+  currency === main ? amount : (readers.optNum(amountMain) ?? 0);
 /**
  * Change an amount of a budget head into the main currency, at the rate that
  * its two amounts give.
@@ -386,7 +386,7 @@ export const headInMain = (
   h.amount_main
     ? Math.round(
         (n * readers.num(h.amount_main)) /
-          (readers.opt(readers.num)(
+          (readers.optNum(
             h.kind === 'target' ? h.target : h.amount
           ) || 1)
       )
@@ -407,8 +407,8 @@ export const afterChoice = (
   x: TargetNow,
   c: {target?: unknown; by?: unknown}
 ): TargetNow => ({
-  target: readers.opt(readers.num)(c.target) ?? x.target,
-  by: readers.opt(readers.str)(c.by) ?? x.by,
+  target: readers.optNum(c.target) ?? x.target,
+  by: readers.optStr(c.by) ?? x.by,
 });
 /**
  * Get a target as all its answers until now leave it.
@@ -535,9 +535,9 @@ function readChoice(v: unknown, what = 'choice'): Choice {
     month: readers.str(r.month, `${what}.month`),
     choice: readers.str(r.choice, `${what}.choice`),
   };
-  const target = readers.opt(readers.num)(r.target, `${what}.target`);
-  const by = readers.opt(readers.str)(r.by, `${what}.by`);
-  const model = readers.opt(readers.bool)(r.model, `${what}.model`);
+  const target = readers.optNum(r.target, `${what}.target`);
+  const by = readers.optStr(r.by, `${what}.by`);
+  const model = readers.optBool(r.model, `${what}.model`);
   if (target !== undefined) c.target = target;
   if (by !== undefined) c.by = by;
   if (model !== undefined) c.model = model;
@@ -554,13 +554,13 @@ function readChoice(v: unknown, what = 'choice'): Choice {
  */
 function readPlan(v: unknown, what = 'plan'): Plan {
   const r = readers.rec(v, what);
-  const num = readers.opt(readers.num);
+  const num = readers.optNum;
   const p: Plan = {from: readers.str(r.from, `${what}.from`)};
   const amount = num(r.amount, `${what}.amount`);
   const every = num(r.every, `${what}.every`);
   const target = num(r.target, `${what}.target`);
-  const by = readers.opt(readers.str)(r.by, `${what}.by`);
-  const paused = readers.opt(readers.bool)(r.paused, `${what}.paused`);
+  const by = readers.optStr(r.by, `${what}.by`);
+  const paused = readers.optBool(r.paused, `${what}.paused`);
   if (amount !== undefined) p.amount = amount;
   if (every !== undefined) p.every = every;
   if (target !== undefined) p.target = target;
@@ -582,7 +582,7 @@ export function readHeadDef(
   h: Record<string, unknown>,
   stopAt?: string
 ): HeadDef {
-  const num = readers.opt(readers.num);
+  const num = readers.optNum;
   const d: HeadDef = {
     kind: readers.str(h.kind, 'kind'),
     from: readers.str(h.from, 'from'),
@@ -590,8 +590,8 @@ export function readHeadDef(
   const amount = num(h.amount, 'amount');
   const every = num(h.every, 'every');
   const target = num(h.target, 'target');
-  const by = readers.opt(readers.str)(h.by, 'by');
-  const refill = readers.opt(readers.bool)(h.refill, 'refill');
+  const by = readers.optStr(h.by, 'by');
+  const refill = readers.optBool(h.refill, 'refill');
   if (amount !== undefined) d.amount = amount;
   if (every !== undefined) d.every = every;
   if (target !== undefined) d.target = target;

@@ -35,7 +35,6 @@ type State = {
   tagged?: TagEntries;
 };
 const state = screenState<State>(() => ({}));
-const optStr = readers.opt(readers.str);
 
 /**
  * Read the search parameters of the URL.
@@ -287,7 +286,7 @@ export function tagPage(app: App): TemplateResult {
   const row = (e: TagEntry) => {
     const icon =
       e.type === 'transfer' ? 'swap' : e.type === 'spend' ? 'cart' : 'in';
-    const note = optStr(e.note, 'note');
+    const note = readers.optStr(e.note, 'note');
     const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${note || entryWhat(e)}</span><span class="meta">${isoDay(readers.str(e.date, 'date'))}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${note ? `, ${entryWhat(e)}` : ''}</span></span>
       <span class="amt">${e.currency ? formatAmount(readers.num(e.amount, 'amount'), e.currency, minorUnits(e.currency)) : ''}</span>`;
     const go = open(e);

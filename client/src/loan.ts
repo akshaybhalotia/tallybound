@@ -86,7 +86,7 @@ export function readLoan(f: Record<string, unknown>): Loan {
     // With no terms, there is no schedule, and possibly no first EMI.
     first_emi: terms.length
       ? readers.str(f.first_emi, 'first_emi')
-      : (readers.opt(readers.str)(f.first_emi) ?? ''),
+      : (readers.optStr(f.first_emi) ?? ''),
     terms,
   };
 }

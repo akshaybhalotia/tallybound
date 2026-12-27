@@ -1362,7 +1362,7 @@ export function heldEffects(
   account: (id: Bytes) => Fields | undefined,
   head: (id: Bytes) => Fields | undefined
 ): Array<[Bytes, Bytes, number]> {
-  const h = readers.opt(readers.bytes)(e.head);
+  const h = readers.optBytes(e.head);
   const hf = h && head(h);
   if (!h || !hf || !LONG_KINDS.includes(readers.str(hf.kind))) return [];
   const sides: Array<[Bytes, number]> =
@@ -1620,7 +1620,7 @@ export const needsMain = (
  * @throws Malformed if a field has an incorrect type.
  */
 const pair = (need: boolean, second: Value | undefined): string | null => {
-  const has = (readers.opt(readers.num)(second) ?? 0) > 0;
+  const has = (readers.optNum(second) ?? 0) > 0;
   return need && !has ? 'missing_field' : !need && has ? 'bad_field' : null;
 };
 
@@ -1637,7 +1637,7 @@ const pair = (need: boolean, second: Value | undefined): string | null => {
  */
 export const sideAmount = (e: Fields, side: string): number =>
   side === 'to'
-    ? readers.opt(readers.num)(e.amount_to) || readers.num(e.amount)
+    ? readers.optNum(e.amount_to) || readers.num(e.amount)
     : readers.num(e.amount);
 
 // Debts between members (version 16). `paid_by` paid for `paid_for`, who owes
@@ -1823,7 +1823,7 @@ const onHead =
     const p = pair(needsMain(accountCurrency, main), now.amount_main);
     if (p) return p;
     return h.fields.currency === main &&
-      (readers.opt(readers.num)(now.amount_main) ?? 0) > 0 &&
+      (readers.optNum(now.amount_main) ?? 0) > 0 &&
       now.amount_main !== now.amount_head
       ? 'bad_field'
       : null;
@@ -2440,7 +2440,7 @@ const ENTITIES: Record<string, EntityRule> = {
         now.kind !== 'refund'
       )
         return 'bad_field';
-      const second = (readers.opt(readers.num)(now.amount_head) ?? 0) > 0;
+      const second = (readers.optNum(now.amount_head) ?? 0) > 0;
       if (now.head === undefined) return second ? 'bad_field' : null;
       const h = ctx.head(readers.bytes(now.head));
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return 'no_head';
@@ -2624,8 +2624,8 @@ const ENTITIES: Record<string, EntityRule> = {
       const isTarget = h.kind === 'target';
       if (
         isTarget
-          ? !readers.opt(readers.num)(target) || !by || h.refill === undefined
-          : !readers.opt(readers.num)(planAmount) ||
+          ? !readers.optNum(target) || !by || h.refill === undefined
+          : !readers.optNum(planAmount) ||
             (h.kind === 'years' && !every)
       )
         return 'missing_field';
@@ -2963,7 +2963,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (heads.some(h => !h || h.deleted)) return 'no_head';
       if (heads.length === 2)
         return heads[0]!.fields.currency !== heads[1]!.fields.currency ||
-          (readers.opt(readers.num)(m.amount_main) ?? 0) > 0
+          (readers.optNum(m.amount_main) ?? 0) > 0
           ? 'bad_field'
           : null;
       return mainAmount(heads[0]!.fields.currency, m, ctx, rules);
@@ -3037,7 +3037,7 @@ const ENTITIES: Record<string, EntityRule> = {
             return 'bad_field';
         }
       }
-      return (readers.opt(readers.num)(now.undone) ?? 0) > readers.num(now.rows)
+      return (readers.optNum(now.undone) ?? 0) > readers.num(now.rows)
         ? 'bad_field'
         : null;
     },

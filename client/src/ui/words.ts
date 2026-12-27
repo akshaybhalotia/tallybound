@@ -19,8 +19,6 @@ import type {Day, Month} from '../months.ts';
 // `matchRank` stays in palette.ts because that file is pure (review C.1.22).
 export {matchRank} from '../palette.ts';
 
-const optStr = readers.opt(readers.str);
-const optNum = readers.opt(readers.num);
 
 /**
  * Write a message from the engine or the server as a sentence.
@@ -717,7 +715,7 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
         side: y.side === 'from' || y.side === 'to' ? y.side : undefined,
         other: y.other ?? undefined,
       });
-      const date = optStr(n.entry?.date, 'date');
+      const date = readers.optStr(n.entry?.date, 'date');
       return {
         what,
         meta: `${date ? `${isoDay(date)}. ` : ''}In ${household}`,
@@ -815,7 +813,7 @@ export type AccountType = {type: string; own_type?: unknown};
  */
 export const typeLabel = (a: AccountType): string =>
   a.type === 'own'
-    ? (optStr(a.own_type, 'own_type') ?? 'Other')
+    ? (readers.optStr(a.own_type, 'own_type') ?? 'Other')
     : (ACCOUNT_TYPES.find(t => t[0] === a.type)?.[1] ?? a.type);
 /**
  * Give the icon of the type of an account.
@@ -989,9 +987,9 @@ export type EntrySummaryIn = {
 export function entrySummary(e: EntrySummaryIn): string {
   const what =
     e.type === 'income'
-      ? `${incomeKind(optStr(e.kind, 'kind') ?? '')} into ${e.accountName ?? 'an account'}`
+      ? `${incomeKind(readers.optStr(e.kind, 'kind') ?? '')} into ${e.accountName ?? 'an account'}`
       : `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`;
-  const date = optStr(e.date, 'date');
+  const date = readers.optStr(e.date, 'date');
   return date ? `${what}, dated ${isoDay(date)}` : what;
 }
 
@@ -1101,8 +1099,8 @@ export function perMonth(
     return (
       fixedMonth(
         h.kind,
-        optNum(h.amount, 'amount') ?? 0,
-        optNum(h.every, 'every')
+        readers.optNum(h.amount, 'amount') ?? 0,
+        readers.optNum(h.every, 'every')
       ) ?? 0
     );
   const start = monthStart(today, monthDay);
@@ -1197,7 +1195,7 @@ export function headLine(h: HeadWords, next: string): string {
       ? 'Monthly'
       : h.kind === 'target'
         ? targetLine(h)
-        : `${h.kind === 'yearly' ? 'Yearly' : `Every ${optNum(h.every, 'every')} years`}, ${formatAmount(h.month?.given ?? perMonth(h), h.currency, h.minor)} a month`;
+        : `${h.kind === 'yearly' ? 'Yearly' : `Every ${readers.optNum(h.every, 'every')} years`}, ${formatAmount(h.month?.given ?? perMonth(h), h.currency, h.minor)} a month`;
   return (h.balance ?? 0) < 0 &&
     h.month?.state !== 'stopped' &&
     h.month?.state !== 'waiting'
@@ -1255,7 +1253,7 @@ export type EntryTitleIn = CopyWords & {
  * @throws `Malformed` if a field of the entry has an incorrect type.
  */
 export function entryTitle(e: EntryTitleIn): string {
-  if (e.type === 'income') return incomeKind(optStr(e.kind, 'kind') ?? '');
+  if (e.type === 'income') return incomeKind(readers.optStr(e.kind, 'kind') ?? '');
   if (e.type === 'moved') return copyTitle(e); // a copy of a household's entry
   if (e.type === 'correction') return 'Correction';
   if (e.type === 'spend' || e.type === 'refund')

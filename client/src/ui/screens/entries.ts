@@ -78,8 +78,6 @@ type EntryForm = {
   tags: string[];
   tagText: string;
 };
-const optText = readers.opt(readers.nullable(readers.str));
-const optNum = readers.opt(readers.num);
 
 /**
  * Read from an entry the person who made it, and the time.
@@ -89,10 +87,10 @@ const optNum = readers.opt(readers.num);
  * @throws Malformed if a field has an incorrect type.
  */
 const byWhom = (e: OpenedEntry): ByWhom => ({
-  by: optText(e.by, 'by'),
-  byName: optText(e.byName, 'byName'),
-  byIsUsername: readers.opt(readers.bool)(e.byIsUsername, 'byIsUsername'),
-  at: readers.opt(readers.nullable(readers.num))(e.at, 'at'),
+  by: readers.optStr(e.by, 'by'),
+  byName: readers.optStr(e.byName, 'byName'),
+  byIsUsername: readers.optBool(e.byIsUsername, 'byIsUsername'),
+  at: readers.optNum(e.at, 'at'),
 });
 
 /**
@@ -167,7 +165,7 @@ export const addLabel = (app: App): string =>
  * @throws Malformed if a field has an incorrect type.
  */
 export const meHex = (app: App): string | null =>
-  readers.opt(readers.str)(app.me?.userId)?.replaceAll('-', '') ?? null;
+  readers.optStr(app.me?.userId)?.replaceAll('-', '') ?? null;
 
 /**
  * Open the Add list.
@@ -333,21 +331,21 @@ export async function entrySheet(
     (into ? open.find(a => a.id !== preset?.id)?.id : preset?.id) ??
     open[0]?.id ??
     '';
-  const amountTo = optNum(e?.amount_to, 'amount_to');
+  const amountTo = readers.optNum(e?.amount_to, 'amount_to');
   const v: EntryForm = e
     ? {
         amount: typedAmount(
           readers.num(e.amount, 'amount'),
           byId(transfer ? e.from : e.account) ?? {currency: 'XXX', minor: 2}
         ),
-        from: optText(e.from, 'from') ?? '',
-        to: optText(e.to, 'to') ?? '',
-        account: optText(e.account, 'account') ?? '',
+        from: readers.optStr(e.from, 'from') ?? '',
+        to: readers.optStr(e.to, 'to') ?? '',
+        account: readers.optStr(e.account, 'account') ?? '',
         amountTo: amountTo ? typedAmount(amountTo, byId(e.to)!) : '',
-        kind: optText(e.kind, 'kind') ?? '',
-        whose: optText(e.whose, 'whose'),
+        kind: readers.optStr(e.kind, 'kind') ?? '',
+        whose: readers.optStr(e.whose, 'whose'),
         date: readers.str(e.date, 'date'),
-        note: optText(e.note, 'note') ?? '',
+        note: readers.optStr(e.note, 'note') ?? '',
         head: null,
         amountMain: '',
         tags: [],
@@ -388,24 +386,24 @@ export async function entrySheet(
   const c = confirm?.entry;
   const cAccount = c && byId(transfer ? c.from : c.account);
   if (c && cAccount) {
-    const cTo = optNum(c.amount_to, 'amount_to');
+    const cTo = readers.optNum(c.amount_to, 'amount_to');
     Object.assign(v, {
       amount: typedAmount(readers.num(c.amount, 'amount'), cAccount),
-      from: optText(c.from, 'from') ?? '',
-      to: optText(c.to, 'to') ?? '',
-      account: optText(c.account, 'account') ?? '',
-      kind: optText(c.kind, 'kind') ?? v.kind,
-      whose: optText(c.whose, 'whose') ?? v.whose,
+      from: readers.optStr(c.from, 'from') ?? '',
+      to: readers.optStr(c.to, 'to') ?? '',
+      account: readers.optStr(c.account, 'account') ?? '',
+      kind: readers.optStr(c.kind, 'kind') ?? v.kind,
+      whose: readers.optStr(c.whose, 'whose') ?? v.whose,
       date: readers.str(c.date, 'date'),
-      note: optText(c.note, 'note') ?? '',
+      note: readers.optStr(c.note, 'note') ?? '',
       amountTo: cTo && byId(c.to) ? typedAmount(cTo, byId(c.to)!) : '',
     });
   }
   const rep = newRepeat();
   // The budget head stays when someone changes the entry. But only the Record
   // transfer of an earner sets it (8a).
-  v.head = forHead?.head ?? optText(e?.head, 'head') ?? null;
-  const headName = forHead?.name ?? optText(e?.headName, 'headName') ?? null;
+  v.head = forHead?.head ?? readers.optStr(e?.head, 'head') ?? null;
+  const headName = forHead?.name ?? readers.optStr(e?.headName, 'headName') ?? null;
   // It is possible that a transfer into a loan taken, or out of a loan given,
   // was an EMI (10a).
   const loanSide =
@@ -451,7 +449,7 @@ export async function entrySheet(
   const words = transfer ? 'transfer' : 'income';
   // Income into an account in a currency that is not the main currency also
   // gives its amount in the main currency (build.md, Income).
-  const main = readers.opt(readers.str)(app.workspace?.currency);
+  const main = readers.optStr(app.workspace?.currency);
   /**
    * Tell if the entry must also give its amount in the main currency.
    *
@@ -467,7 +465,7 @@ export async function entrySheet(
     !!a &&
     needsMain(a.currency, main) &&
     (!transfer || (!!b && needsMain(b.currency, main)));
-  const amountMain = optNum(e?.amount_main, 'amount_main');
+  const amountMain = readers.optNum(e?.amount_main, 'amount_main');
   v.amountMain =
     amountMain && main
       ? typedAmount(amountMain, {currency: main, minor: minorUnits(main)})

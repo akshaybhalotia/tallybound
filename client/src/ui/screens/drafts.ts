@@ -52,8 +52,6 @@ type State = {
 };
 const state = screenState<State>(() => ({}));
 
-const optStr = readers.opt(readers.str);
-const optNum = readers.opt(readers.num);
 const numOrNull = readers.nullable(readers.num);
 
 /**
@@ -121,16 +119,16 @@ export function planWords(
 ): string {
   if (stop) return stopWords(stop);
   if (p.paused) return 'Paused';
-  const amount = optNum(p.amount, 'amount') ?? 0;
+  const amount = readers.optNum(p.amount, 'amount') ?? 0;
   if (h.kind === 'target') {
-    const target = optNum(p.target, 'target') ?? 0;
+    const target = readers.optNum(p.target, 'target') ?? 0;
     return p.by
       ? `${money(target, h)} by ${monthOf(readers.str(p.by, 'by'))}`
       : money(target, h);
   }
   if (h.kind === 'yearly') return `${money(amount, h)} a year`;
   if (h.kind === 'years')
-    return `${money(amount, h)} every ${optNum(p.every, 'every') || optNum(h.every, 'every') || 2} years`;
+    return `${money(amount, h)} every ${readers.optNum(p.every, 'every') || readers.optNum(h.every, 'every') || 2} years`;
   return `${money(amount, h)} a month`;
 }
 
@@ -164,7 +162,7 @@ const ANSWERS: Record<string, string> = {
  * @throws `Malformed` if the `choice` of the answer is not text.
  */
 const answered = (a: Readonly<Record<string, unknown>>): string | undefined =>
-  ANSWERS[optStr(a.choice, 'choice') ?? ''];
+  ANSWERS[readers.optStr(a.choice, 'choice') ?? ''];
 
 /**
  * Open the draft for the next month: the "Plan January" button (11b).
@@ -535,10 +533,10 @@ function headSheet(app: App, d: Draft, h: DHead): void {
   const v = {
     amount: unit(
       h.kind === 'target'
-        ? optNum(p.target, 'target')
-        : optNum(p.amount, 'amount')
+        ? readers.optNum(p.target, 'target')
+        : readers.optNum(p.amount, 'amount')
     ),
-    by: (optStr(p.by, 'by') ?? '').slice(0, 7),
+    by: (readers.optStr(p.by, 'by') ?? '').slice(0, 7),
     note: h.note ?? '',
     pcts: Object.fromEntries(
       readers
@@ -606,7 +604,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
     () => html`<h2 class="title small">${h.name}</h2>
     <form @submit=${save} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(h.currency)}</span><input class="amt-big" inputmode="decimal" aria-label=${h.kind === 'target' ? 'Target' : 'Amount'} .value=${v.amount} @input=${set('amount')} placeholder="0.00" autofocus></label>
-      <p class="help">${h.kind === 'target' ? 'Target' : h.kind === 'yearly' ? 'A year' : h.kind === 'years' ? `Every ${optNum(h.draft.every, 'every') || 2} years` : 'A month'}, from ${monthWord(d.name)}. ${monthWord(d.prev)} keeps ${planWords(h, h.live)}.</p>
+      <p class="help">${h.kind === 'target' ? 'Target' : h.kind === 'yearly' ? 'A year' : h.kind === 'years' ? `Every ${readers.optNum(h.draft.every, 'every') || 2} years` : 'A month'}, from ${monthWord(d.name)}. ${monthWord(d.prev)} keeps ${planWords(h, h.live)}.</p>
       <div class="group">
         ${h.kind === 'target' ? html`<label class="field"><span>By</span><input type="month" .value=${v.by} @input=${set('by')}></label>` : nothing}
         ${
@@ -1180,7 +1178,7 @@ function resumeSheet(app: App, d: Draft, h: DHead): void {
       });
       app.closeSheet();
     });
-  const by = optStr(h.draft.by, 'by');
+  const by = readers.optStr(h.draft.by, 'by');
   const from = h.pausedFrom;
   if (h.kind !== 'target' || !by || !from) {
     void resume();

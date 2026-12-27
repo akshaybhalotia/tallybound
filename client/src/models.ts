@@ -43,7 +43,7 @@ export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
       ])
     ),
     ratio: m.ratio === undefined ? undefined : fieldsList(m.ratio, 'ratio'),
-    expected: readers.opt(readers.num)(m.expected),
+    expected: readers.optNum(m.expected),
     changed: readers.listOf(m.changed ?? [], readers.str),
   }));
   /**
@@ -203,8 +203,8 @@ export function planAt(
       by: string;
     }>(
       (x, y) => ({
-        target: readers.opt(readers.num)(y.target) ?? x.target,
-        by: readers.opt(readers.str)(y.by) ?? x.by,
+        target: readers.optNum(y.target) ?? x.target,
+        by: readers.optStr(y.by) ?? x.by,
       }),
       {target: readers.num(h.target), by: readers.str(h.by)}
     );

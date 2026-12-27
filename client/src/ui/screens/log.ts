@@ -56,8 +56,6 @@ const FILTERS: Filter[] = [
   'month',
   'tag',
 ];
-const optStr = readers.opt(readers.str);
-const optNum = readers.opt(readers.num);
 
 /** The Log as the engine gives it. */
 type LogData = Result<'log'>;
@@ -204,7 +202,7 @@ async function load(app: App): Promise<void> {
         name: a.name,
         currency: a.currency,
         minor: a.minor,
-        lentTo: optStr(a.lent_to, 'lent_to'),
+        lentTo: readers.optStr(a.lent_to, 'lent_to'),
       })),
       ...members.map(m => ({...m, name: m.label})),
     ]; // the accounts of members, with the names that Home gives them
@@ -313,7 +311,7 @@ export function log(app: App): TemplateResult {
     [v.monthsFor, v.monthsDay] = [data, day];
     rowMonth = v.rowMonth = new Map(
       rows.map(r => {
-        const d = optStr((r.now ?? r.fields)?.date);
+        const d = readers.optStr((r.now ?? r.fields)?.date);
         return [
           r,
           d && day !== null ? monthName(monthStart(d, day), day) : null,
@@ -435,7 +433,7 @@ export function log(app: App): TemplateResult {
                 const w = words.get(r)!;
                 return [
                   new Date(r.at).toISOString(),
-                  optStr(r.fields?.date) ?? '',
+                  readers.optStr(r.fields?.date) ?? '',
                   w.title,
                   w.meta,
                   w.amount,
@@ -724,7 +722,7 @@ function describeEntry(
    * @returns The text, or `undefined` if the field is not there.
    * @throws Malformed if the field is not text.
    */
-  const s = (k: string) => optStr(f[k], k);
+  const s = (k: string) => readers.optStr(f[k], k);
   /**
    * Read a field that must be there, as a number.
    *
@@ -879,7 +877,7 @@ function describeEntry(
     const c = changed.includes('choices')
       ? readers.listOf(f.choices, readers.rec, 'choices').at(-1)
       : null; // the answer for a target (build.md, Targets' choices)
-    const cBy = optStr(c?.by, 'by');
+    const cBy = readers.optStr(c?.by, 'by');
     const to = cBy ? `, to ${monthOf(cBy)}` : '';
     out.meta = c
       ? `${
@@ -983,7 +981,7 @@ function describeEntry(
         ? `${By} let ${home} use it`
         : r.action === 'stop'
           ? `${By} stopped letting ${home} use it`
-          : `Renamed by ${by}. Was ${optStr(was.name, 'name') ?? ''}`;
+          : `Renamed by ${by}. Was ${readers.optStr(was.name, 'name') ?? ''}`;
   } else if (r.type === 'moved') {
     // The copy of a household transfer for the owner. The device of the owner
     // writes it. Thus, the row tells who recorded the transfer in the
@@ -1107,7 +1105,7 @@ function searchWords(
 ): string[] {
   const f = r.fields ?? {};
   const headNames = headsOf(r).map(id => heads.get(id)?.name ?? '');
-  const amountTo = optNum(f.amount_to, 'amount_to');
+  const amountTo = readers.optNum(f.amount_to, 'amount_to');
   const ids = accountsOf(r);
   return [
     w.title,
