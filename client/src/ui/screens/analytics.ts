@@ -65,10 +65,9 @@ const gc = (g?: Readonly<Record<string, unknown>>) =>
  * @returns The short name of the month.
  */
 const short = (ym: string) =>
-  new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(
-    LOCALE,
-    {month: 'short'}
-  );
+  new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(LOCALE, {
+    month: 'short',
+  });
 /**
  * Read the parameters in the address of the page.
  *

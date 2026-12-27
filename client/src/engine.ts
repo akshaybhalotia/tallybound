@@ -4136,9 +4136,7 @@ export class Engine {
         body: snapshotText(
           name,
           maker,
-          madeAt
-            ? shortDay(madeAt)
-            : null,
+          madeAt ? shortDay(madeAt) : null,
           differed
         ),
       };
@@ -4842,7 +4840,7 @@ export class Engine {
    * @param ws - The workspace.
    * @param after - Gives the last `seq` that the caller has, before each page.
    * @param kind - `control` for only the control entries.
-   * @yields Each page.
+   * @returns The pages, one at a time.
    */
   private async *logPages(
     ws: Workspace,
