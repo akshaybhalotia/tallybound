@@ -2407,6 +2407,34 @@ This pull request does the items of the screens that part 3 held out. The app do
 - **The Analytics pages ×4 and the 22 danger sheets (C.1.21).** Each one has its own words and buttons. One shared sheet can change what a user sees. Thus it needs a decision about the words first.
 - **The other hand-written loads:** the SQL console keeps its data with its own key. The question of the budget about a target is not a load.
 
+### Structure, part 6 (the fifth review's ninth pull request)
+
+This pull request does the items of the screens that parts 4 and 5 held out, where they were safe to do. The app does the same things, and its words do not change.
+
+- **C.3.2, the What-if "Now":** the screen added what "Now" leaves for the places of the scenarios. `nowRows()` (engine/shared.ts) now finds the places and the money that remains. `scenarios()` gives them as `rows` and `now.left`.
+- **C.1.2, the percent parsing:** `pctIn()` and `pctField()` (words.ts) read a typed percent and write a part back into a field. Drafts and What-if used them at eight places.
+- **C.1.14, the sums of "Over and under":** `overUnder()` (analytics.ts) adds the totals of monthly heads by month or by year. It also gives the sum of all of them.
+- **C.1.14, the day arithmetic:** `dayNumber()` and `addDays()` (months.ts) replace the copies in the month's day sheet, the loans screen and the bank-file matcher. The engine's `addDays` moved from engine/shared.ts to months.ts.
+- **C.1.4 and C.3.3, the month arithmetic of Drafts:** the resume sheet uses `monthIndex()` and `addMonths()`, not its own copies.
+- **C.1.3, the save modes:** a new browser test covers the entry sheet first. It adds an income, saves it with no change, changes it, and adds one with "Repeats" on. Then `saveEntry()` (repeat.ts) has the ladder of the entry sheet, the spend sheet and the EMI sheet: change, confirm, repeat or add.
+- **Tests:** `client/test/structure9.test.ts` tests each new function.
+
+**Choices made while building (structure, part 6):**
+
+- **The percent helpers keep `Number()`.** The ratio form of the budget reads its percent with `parseAmount()`, which refuses more text, for example "12.345". One reader for all the forms can change which text a form accepts. Thus the two ways stay.
+- **The EMI sheet keeps its own first step.** An EMI from a transfer is not one of the four modes. The sheet does that step before `saveEntry()`. It starts a rule only when the EMI has its loan, as before.
+- **No browser test confirms a waiting entry from the sheet.** A waiting entry comes from the queue of the server at its time. The engine tests cover the confirm. The type check covers the call.
+
+**Kept, with the reason (part 6):**
+
+- **`repeat.ts` keeps its own day code.** The dates of a rule are part of what the content rules check.
+- **`card.ts` keeps its day helpers.** They work on numbers for the year, the month and the day, not on the text of a date.
+
+**Held out, 2026-12-28 (part 6):**
+
+- **The Analytics pages and the danger sheets (C.1.21), and the month's day filed as `model` (C.1.8).** These wait for a decision by the owner.
+- **`SAFE_AGAIN` is written by hand (carried).** As part 3 tells.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
