@@ -1,5 +1,6 @@
 // The types and functions that the parts of the engine share (review C.3.3).
 import * as wire from '../wire.ts';
+import {Fault} from '../faults.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
 import {ApiError, type Json} from '../api.ts';
@@ -856,10 +857,6 @@ export const wrapKey = (
   sealed: wire.b64e(sodium.crypto_box_seal(key, pk)),
 });
 
-// The words for a device that cannot give the memory of Argon2id.
-const NO_MEMORY =
-  'This device does not have sufficient free memory for the password. Close other apps and tabs, then try again';
-
 /**
  * Stretch a password with Argon2id in a worker that stops after it.
  *
@@ -890,7 +887,7 @@ export async function stretch(
     try {
       return wire.stretchPassword(password, salt, opslimit, memlimit);
     } catch {
-      throw new Error(NO_MEMORY);
+      throw new Fault('no_memory');
     }
   };
   let w: Worker;
@@ -904,7 +901,7 @@ export async function stretch(
       w.addEventListener('message', ({data}: MessageEvent) =>
         readers.isRec(data) && data.key instanceof Uint8Array
           ? resolve(data.key)
-          : reject(new Error(NO_MEMORY))
+          : reject(new Fault('no_memory'))
       );
       // The worker did not start: do the stretch here.
       w.addEventListener('error', () => {
@@ -2423,7 +2420,7 @@ export const idsOut = (x: wire.Fields): FieldsOut =>
  * @throws Error if the type is not an entry type.
  */
 export function entryType(type: string): string {
-  if (!ENTRY_TYPES.includes(type)) throw new Error('not an entry');
+  if (!ENTRY_TYPES.includes(type)) throw new Fault('not_entry');
   return type;
 }
 

@@ -5,6 +5,7 @@
 // different tab, which then leads.
 
 import type {Engine, EngineEvent} from './engine.ts';
+import {Fault, type FaultData} from './faults.ts';
 import * as readers from './check.ts';
 import {workerScope} from './workerscope.ts';
 
@@ -196,7 +197,7 @@ type Call = {id: string; method: string; args: unknown[]};
 type Reply = {
   id: string;
   result?: unknown;
-  error?: {message: string; code?: string};
+  error?: {message: string; code?: string; data?: FaultData};
 };
 
 const tab = crypto.randomUUID();
@@ -270,6 +271,7 @@ async function answer(c: Call): Promise<Reply> {
       error: {
         message: String(r.message ?? e),
         code: typeof r.code === 'string' ? r.code : undefined,
+        data: e instanceof Fault ? e.data : undefined,
       },
     };
   }

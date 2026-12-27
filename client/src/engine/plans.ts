@@ -1,5 +1,6 @@
 // The month's day, models and drafts, analytics, tags and views, the console, exports and the projection (review C.3.3).
 import * as wire from '../wire.ts';
+import {Fault} from '../faults.ts';
 import {monthYear} from '../dates.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
@@ -26,7 +27,7 @@ import {
 } from '../content.ts';
 import {clip, NAME_MAX} from '../limits.ts';
 import {headHeld, into} from '../holdings.ts';
-import {formatAmount, minorUnits} from '../money.ts';
+import {minorUnits} from '../money.ts';
 import {handing, split} from '../home.ts';
 import {
   cameInUnder,
@@ -193,10 +194,10 @@ export abstract class EnginePlans extends EngineMoney {
     this.needOnline();
     const ws = await this.open(hex);
     const w = ws.record() ?? {};
-    if (w.month_day === undefined) throw new Error("Set the month's day first");
+    if (w.month_day === undefined) throw new Fault('set_month_day');
     const now = monthDays(w);
     if (namedStart(from, now) <= today)
-      throw new Error('That month started. Pick a later one.');
+      throw new Fault('month_started_pick_one');
     const days = [
       ...readers.listOf(w.days ?? [], readDaySet).filter(x => x.from < from),
       {from, ...(set.rule ? {rule: set.rule} : {day: set.day!})},
@@ -205,21 +206,13 @@ export abstract class EnginePlans extends EngineMoney {
     const next: Schedule =
       // The days are given, thus `sched` is a schedule.
       typeof sched === 'number' ? {base: sched, days: [], early: []} : sched;
-    if (namedStart(from, next) <= today)
-      throw new Error(
-        'With that day, the month would start before today. Pick a later one.'
-      );
-    if (scheduleProblem(next))
-      throw new Error(
-        'The month before would have no days. Pick a later month.'
-      );
+    if (namedStart(from, next) <= today) throw new Fault('month_before_today');
+    if (scheduleProblem(next)) throw new Fault('month_before_empty');
     for (const m of this.modelsIn(ws)) {
       const ym = monthName(m.from, now);
       const word = monthYear(ym);
       if (monthStart(m.from, next) !== m.from)
-        throw new Error(
-          `${m.reason} is live from ${word}: its month would move. Change the day from a month after it.`
-        );
+        throw new Fault('month_would_move', {draft: m.reason, month: word});
     }
     await this.write(hex, 'workspace', ws.id, 'update', {days});
   }
@@ -244,7 +237,7 @@ export abstract class EnginePlans extends EngineMoney {
     const next = monthName(nextStart(monthStart(today, day), day), day);
     const planned = plannedStart(next, day);
     if (Math.round((Date.parse(planned) - Date.parse(today)) / 864e5) > 7)
-      throw new Error('Up to 7 days early only');
+      throw new Fault('early_7_days');
     const early = [
       ...readers.listOf(w.early ?? [], readEarly),
       {month: next, on: today},
@@ -270,13 +263,13 @@ export abstract class EnginePlans extends EngineMoney {
     const w = ws.record() ?? {};
     const list = readers.listOf(w.early ?? [], readEarly);
     const e = list.find(x => x.on === today);
-    if (!e) throw new Error('Only on the day that it started');
+    if (!e) throw new Fault('only_start_day');
     if (
       ws
         .liveEntries()
         .some(x => x.type === 'spend' && readers.str(x.fields.date) >= today)
     )
-      throw new Error('Someone spent money from it');
+      throw new Fault('spent_from');
     await this.write(hex, 'workspace', ws.id, 'update', {
       early: list.filter(x => x !== e),
     });
@@ -357,7 +350,7 @@ export abstract class EnginePlans extends EngineMoney {
    */
   async setStickers(on: boolean): Promise<void> {
     const ps = this.personalHex();
-    if (!ps) throw new Error('no personal workspace');
+    if (!ps) throw new Fault('no_personal');
     const ws = await this.open(ps);
     await this.write(
       ps,
@@ -501,7 +494,7 @@ export abstract class EnginePlans extends EngineMoney {
       ((await this.budget(hex, today)).income?.waiting ?? []).map(m => m.start)
     );
     if (answers.some(a => !waiting.has(a.month)))
-      throw new Error('another person answered that first');
+      throw new Fault('answered_first');
     for (const a of answers)
       await this.write(hex, 'leftover', f.newId(), 'create', {
         month: a.month,
@@ -810,7 +803,7 @@ export abstract class EnginePlans extends EngineMoney {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const d = ws.entity('draft', wire.fromHex(id));
-    if (!d || d.deleted) throw new Error('That draft is not here any more');
+    if (!d || d.deleted) throw new Fault('draft_gone');
     const liveModel = d.fields.live
       ? all.find(m => m.id === wire.hex(readers.bytes(d.fields.live)))
       : undefined;
@@ -1109,8 +1102,7 @@ export abstract class EnginePlans extends EngineMoney {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
-    if (month <= monthStart(today, day))
-      throw new Error('That month started. Plan a later month.');
+    if (month <= monthStart(today, day)) throw new Fault('month_started_plan');
     const id = f.newId();
     const base = modelAt(models, month);
     await this.write(hex, 'draft', id, 'create', {
@@ -1146,13 +1138,13 @@ export abstract class EnginePlans extends EngineMoney {
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
-    if (!d || d.live) throw new Error('You cannot change that draft now');
+    if (!d || d.live) throw new Fault('draft_fixed');
     const day = monthDays(ws.record());
     const sent: wire.Fields = {};
     if (x.reason !== undefined) sent.reason = x.reason;
     if (x.month !== undefined) {
       if (x.month <= monthStart(today, day))
-        throw new Error('That month started. Pick a later month.');
+        throw new Fault('month_started_pick_month');
       sent.month = x.month;
     }
     if (x.expected !== undefined) sent.expected = x.expected;
@@ -1182,7 +1174,7 @@ export abstract class EnginePlans extends EngineMoney {
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
-    if (!d || d.live) throw new Error('You cannot change that draft now');
+    if (!d || d.live) throw new Fault('draft_fixed');
     const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
     const stop =
       headPlan.stop === undefined ? undefined : wire.fields(headPlan.stop);
@@ -1241,9 +1233,9 @@ export abstract class EnginePlans extends EngineMoney {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
     const h = ws.entity('head', wire.fromHex(head))?.fields;
-    if (!d || d.live || !h) throw new Error('You cannot change that draft now');
+    if (!d || d.live || !h) throw new Fault('draft_fixed');
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
-      throw new Error('The total of the parts must be 100%');
+      throw new Fault('parts_100');
     const base = (readers.optNum(h.amount) || readers.optNum(h.target)) ?? 0; // A target that was monthly keeps amount 0 (review A.7).
     const rate =
       h.amount_main !== undefined && base
@@ -1364,7 +1356,7 @@ export abstract class EnginePlans extends EngineMoney {
   async deleteDraft(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
-    if (!d || d.live) throw new Error('A draft made live stays');
+    if (!d || d.live) throw new Fault('live_stays');
     for (const e of ws.entities('draft_head'))
       if (wire.hex(readers.bytes(e.fields.draft)) === id)
         await this.write(hex, 'draft_head', e.id, 'delete', {}, false);
@@ -1390,21 +1382,14 @@ export abstract class EnginePlans extends EngineMoney {
   async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
     const v = await this.draft(hex, id, null, today);
-    if (v.live) throw new Error('It is live');
-    if (v.behind)
-      throw new Error(
-        `${v.behind.reason} became live after this draft started. Make this draft current first.`
-      );
-    if (v.started)
-      throw new Error('Its month started. Move this draft to a later month.');
-    if (v.moved)
-      throw new Error(
-        "The month's day changed after this draft started. Move it first."
-      );
+    if (v.live) throw new Fault('is_live');
+    if (v.behind) throw new Fault('behind_live', {draft: v.behind.reason});
+    if (v.started) throw new Fault('draft_month_started');
+    if (v.moved) throw new Fault('month_day_changed');
     const ws = await this.open(hex);
     const fields = this.modelFields(v, this.draftHeads(ws, id), true);
     if (!readers.listOf(fields.changed, readers.str).length)
-      throw new Error('This draft does not change anything yet');
+      throw new Fault('no_change_yet');
     const base = modelAt(this.modelsIn(ws), v.month);
     const model = f.newId();
     await this.write(
@@ -1472,17 +1457,22 @@ export abstract class EnginePlans extends EngineMoney {
         // A close needs the budget head at zero now (8b, 5 in PR 2). A budget
         // head that another stop gives money to must continue.
         if (h.stop?.how === 'close' && h.balance !== 0)
-          throw new Error(
-            `${h.name} has ${formatAmount(Math.abs(h.balance), h.currency, h.minor)} ${h.balance < 0 ? 'over' : 'left'}. Move money first, then close it.`
-          );
+          throw new Fault('head_balance', {
+            name: h.name,
+            amount: Math.abs(h.balance),
+            currency: h.currency,
+            minor: h.minor,
+            side: h.balance < 0 ? 'over' : 'left',
+          });
         for (const x of h.stop?.into ?? []) {
           const to = v.groups
             .flatMap(gg => gg.heads)
             .find(y => y.id === x.head);
           if (!to || to.stop)
-            throw new Error(
-              `${x.name ?? 'A head'} that ${h.name} goes into also stops. Pick another.`
-            );
+            throw new Fault('head_into_stops', {
+              into: x.name ?? '',
+              name: h.name,
+            });
         }
       }
     }
@@ -1829,7 +1819,7 @@ export abstract class EnginePlans extends EngineMoney {
     const b = await this.budget(hex, today);
     const h = b.heads.find(x => x.id === headId);
     const m = h?.months.find(x => x.name === name);
-    if (!h || !m) throw new Error('That month is not there any more');
+    if (!h || !m) throw new Fault('month_gone');
     const day = monthDays(ws.record());
     const first = monthStart(
       readers.str(ws.entity('head', wire.fromHex(headId))!.fields.from),
@@ -3290,7 +3280,7 @@ export abstract class EnginePlans extends EngineMoney {
   async setExportRemind(hex: string, v: number | 'off' | null): Promise<void> {
     this.needOnline();
     const ps = this.personalHex();
-    if (!ps) throw new Error('no personal workspace');
+    if (!ps) throw new Fault('no_personal');
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
     const rest = wire
@@ -3341,7 +3331,7 @@ export abstract class EnginePlans extends EngineMoney {
       return;
     }
     const ps = this.personalHex();
-    if (!ps) throw new Error('no personal workspace');
+    if (!ps) throw new Fault('no_personal');
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
     const rest = wire
@@ -3676,7 +3666,7 @@ export abstract class EnginePlans extends EngineMoney {
   async newScenario(hex: string, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
     const list = ws.entities('scenario');
-    if (list.length >= 3) throw new Error('Three at most: delete one first');
+    if (list.length >= 3) throw new Fault('three_at_most');
     const b = await this.budget(hex, today);
     const now = this.nowPlaces(
       ws,
@@ -3756,9 +3746,9 @@ export abstract class EnginePlans extends EngineMoney {
   ): Promise<{draft: string; skipped: string[]}> {
     const ws = await this.open(hex);
     const s = ws.entity('scenario', wire.fromHex(id))?.fields;
-    if (!s) throw new Error('That scenario is not here any more');
+    if (!s) throw new Fault('scenario_gone');
     const b = await this.budget(hex, today);
-    if (!b.month) throw new Error("Set the month's day first");
+    if (!b.month) throw new Fault('set_month_day');
     const main = readers.optStr(this.wsFields(ws).currency) ?? null;
     const now = this.nowPlaces(ws, b, main);
     const places = placeAmounts(

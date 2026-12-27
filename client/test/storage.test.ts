@@ -1,6 +1,7 @@
 // The tests of the SQLite schemas of the device, in Node with databases in
 // memory.
 import {test} from 'node:test';
+import {faultWords} from '../src/ui/words.ts';
 import {strict as assert} from 'node:assert';
 import {
   ForeignFile,
@@ -205,7 +206,8 @@ test('a file from another device is copied into a new database, with its data an
     const f = await fileWith(more);
     assert.throws(
       () => f.storage.adopt(f.bytes, WORKSPACE_SCHEMA, META),
-      (e: unknown) => e instanceof ForeignFile && why.test(e.message),
+      (e: unknown) =>
+        e instanceof ForeignFile && why.test(faultWords(e.code, e.data)),
       more
     );
   }
@@ -226,7 +228,8 @@ test('a file from another device is copied into a new database, with its data an
         SNAPSHOT_AFTER
       ),
     (e: unknown) =>
-      e instanceof ForeignFile && /changes has wrong values/.test(e.message)
+      e instanceof ForeignFile &&
+      /changes has wrong values/.test(faultWords(e.code, e.data))
   );
   const newer = await fileWith('pragma user_version = 99;');
   assert.throws(

@@ -5,6 +5,7 @@
 // code, the descriptions of roles, and the names of devices.
 import {currencyName, formatAmount} from '../money.ts';
 import {LOCALE} from '../dates.ts';
+import {readFault} from '../faults.ts';
 import {
   fixedMonth,
   localDay,
@@ -27,9 +28,178 @@ export {matchRank} from '../palette.ts';
  * @returns The sentence.
  */
 export function sentence(e: unknown): string {
-  const m = e instanceof Error ? e.message : String(e);
+  const code = readers.isRec(e) ? e.code : undefined;
+  const data = readers.isRec(e) && readers.isRec(e.data) ? e.data : {};
+  const m =
+    typeof code === 'string' && Object.hasOwn(FAULTS, code)
+      ? faultWords(code, data)
+      : e instanceof Error
+        ? e.message
+        : String(e);
   const s = m.charAt(0).toUpperCase() + m.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
+/**
+ * Give a value of the data of a fault as text.
+ *
+ * @param data - The data.
+ * @param key - The name of the value.
+ * @returns The value as text, or "" if it is not there.
+ */
+const val = (data: Record<string, unknown>, key: string): string => {
+  const v = data[key];
+  if (typeof v === 'number') return v.toLocaleString(LOCALE);
+  return typeof v === 'string' ? v : '';
+};
+
+// The words for each code of a fault of the engine (review C.3.6). The data
+// of the fault fills the words.
+export const FAULTS: Record<string, (d: Record<string, unknown>) => string> = {
+  locked: () => 'locked',
+  signed_in: () => 'this device is signed in',
+  bad_kdf: () =>
+    'the server asked for password settings that Tallybound does not allow. Possibly, a person tampered with the server',
+  master_key_wrong: () => "the master key does not open this account's keys",
+  keys_mismatch: () =>
+    "the account's public keys do not match its private keys",
+  recovery_wrong: () => 'that recovery code is not correct',
+  approve_again: () => 'start again to approve this device',
+  approval_not_yours: () => 'the approval did not come from your other device',
+  no_waiting_device: () => 'no new device waits for approval with that code',
+  password_for_keys: () => 'type your password to replace your keys',
+  no_workspace: () => 'no such workspace on this device',
+  cannot_change_workspace: () => 'you cannot change this workspace now',
+  invite_other_workspace: () =>
+    'this is not the workspace that the invite link was for',
+  log_other_workspace: () => 'this log belongs to another workspace',
+  workspace_unverifiable: () =>
+    'cannot verify this workspace. Possibly, a person tampered with the server',
+  account_gone: () => 'no such account',
+  not_balanced: () => 'it does not balance any more. Look at it again',
+  close_nonzero: () => 'you can close only an account at a zero balance',
+  two_currencies: () =>
+    'This one is in two currencies: stop it and add it again with the two amounts',
+  no_personal: () => 'no personal workspace',
+  transfer_rows: d =>
+    `You cannot save the transfer on ${val(d, 'date')} (${val(d, 'problem')}). Save its rows apart instead`,
+  import_gone: () => 'no such import',
+  no_history: () => 'no history for that',
+  answered_first: () => 'another person answered that first',
+  set_month_day: () => "Set the month's day first",
+  month_started_pick_one: () => 'That month started. Pick a later one.',
+  month_before_today: () =>
+    'With that day, the month would start before today. Pick a later one.',
+  month_before_empty: () =>
+    'The month before would have no days. Pick a later month.',
+  month_would_move: d =>
+    `${val(d, 'draft')} is live from ${val(d, 'month')}: its month would move. Change the day from a month after it.`,
+  early_7_days: () => 'Up to 7 days early only',
+  only_start_day: () => 'Only on the day that it started',
+  spent_from: () => 'Someone spent money from it',
+  draft_gone: () => 'That draft is not here any more',
+  month_started_plan: () => 'That month started. Plan a later month.',
+  draft_fixed: () => 'You cannot change that draft now',
+  month_started_pick_month: () => 'That month started. Pick a later month.',
+  parts_100: () => 'The total of the parts must be 100%',
+  live_stays: () => 'A draft made live stays',
+  is_live: () => 'It is live',
+  behind_live: d =>
+    `${val(d, 'draft')} became live after this draft started. Make this draft current first.`,
+  draft_month_started: () =>
+    'Its month started. Move this draft to a later month.',
+  month_day_changed: () =>
+    "The month's day changed after this draft started. Move it first.",
+  no_change_yet: () => 'This draft does not change anything yet',
+  head_balance: d =>
+    `${val(d, 'name')} has ${formatAmount(Number(d.amount ?? 0), val(d, 'currency'), Number(d.minor ?? 2))} ${val(d, 'side')}. Move money first, then close it.`,
+  head_into_stops: d =>
+    `${val(d, 'into') || 'A head'} that ${val(d, 'name')} goes into also stops. Pick another.`,
+  month_gone: () => 'That month is not there any more',
+  three_at_most: () => 'Three at most: delete one first',
+  scenario_gone: () => 'That scenario is not here any more',
+  no_memory: () =>
+    'This device does not have sufficient free memory for the password. Close other apps and tabs, then try again',
+  not_entry: () => 'not an entry',
+  copy_writers_only: () => 'Only earners and spenders keep a copy to check',
+  log_stopped_early: () => 'The server stopped the log before its end.',
+  rules_too_old: () =>
+    'this version of the app cannot write here. Reload the app to get a newer version',
+  newer_rules: () =>
+    'a change follows content rules that this app does not know yet',
+  // Why the device stopped applying the log (Status).
+  not_sealed_to_you: d =>
+    `the key for epoch ${val(d, 'epoch')} is not sealed to you`,
+  key_not_signed: d =>
+    `the key for epoch ${val(d, 'epoch')} does not match the one its rotation signed`,
+  no_key: d => `no key for epoch ${val(d, 'epoch')}`,
+  missing_key: d =>
+    `no key for epoch ${val(d, 'epoch')}: possibly, the server does not send it`,
+  log_skips: d => `the log skips from ${val(d, 'from')} to ${val(d, 'to')}`,
+  entry_malformed: d => `entry ${val(d, 'seq')} is malformed`,
+  control_invalid: d =>
+    `control entry ${val(d, 'seq')} is invalid (${val(d, 'code')})`,
+  // Why the device did not use a saved copy (Status).
+  file_short: () => 'the file stops before its end',
+  file_long: () => 'the file continues after its end',
+  piece_changed: () => 'a piece of the file was changed',
+  control_other_workspace: () =>
+    'the control entries belong to another workspace',
+  maker_not_current_then: () =>
+    'the device that made it was not a current device then',
+  maker_not_member_then: () =>
+    'the member whose device made it was not a member then',
+  maker_cannot_write_then: () =>
+    'the member whose device made it could not write then',
+  unknown_key: () => 'it names a key that the log does not have',
+  maker_not_current_now: () =>
+    'the device that made it is not a current device now',
+  maker_cannot_write_now: () =>
+    'the member whose device made it cannot write now',
+  old_key: () => 'it uses an old key',
+  file_not_described: () => 'the file is not the one the server describes',
+  snapshot_bad_signature: () => 'its signature does not match',
+  wrong_seq: d =>
+    `it holds the log up to ${val(d, 'have')}, not ${val(d, 'want')}`,
+  control_differs: () => "its control entries are not the log's",
+  key_differs: d =>
+    `its key for epoch ${val(d, 'epoch')} does not match the log`,
+  found_bad_before: () => 'this device found it bad before',
+  over_limit: () => 'it is larger than the limit of the server',
+  no_key_for_it: () => 'this member has no key for it',
+  larger_than_said: () => 'it is larger than the server said',
+  control_out_of_order: () =>
+    'the server sent the control entries out of order',
+  unsafe_db: () => 'the database cannot be made safe to read',
+  not_a_copy: () => 'the file inside is not a saved copy',
+  newer_app: () => 'a newer version of the app made it',
+  wrong_tables: () => 'its tables are not the tables of a saved copy',
+  damaged: () => 'the file inside is damaged',
+  wrong_values: d => `its table ${val(d, 'table')} has wrong values`,
+};
+
+/**
+ * Give the words of a fault of the engine.
+ *
+ * @param code - The code.
+ * @param data - The values for the words.
+ * @returns The words, or the code if it has no words.
+ */
+export const faultWords = (
+  code: string,
+  data: Record<string, unknown> = {}
+): string => (Object.hasOwn(FAULTS, code) ? FAULTS[code](data) : code);
+
+/**
+ * Give the words for text that the engine kept: a fault as JSON, or text
+ * from before codes.
+ *
+ * @param text - The kept text.
+ * @returns The words.
+ */
+export function keptWords(text: string): string {
+  const f = readFault(text);
+  return 'text' in f ? f.text : faultWords(f.code, f.data);
 }
 
 const DAY = new Intl.DateTimeFormat(LOCALE, {day: 'numeric', month: 'short'});
@@ -568,14 +738,14 @@ export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'log')
     return `The server's log was different from the log that this device checked, from change ${(n.seq ?? 0).toLocaleString(LOCALE)}, on ${day(n.at ?? 0)}. This device kept its copy, and told the other earners. No member is the cause.`;
   if (n.kind === 'bad' && !n.maker)
-    return `The server's saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
+    return `The server's saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)} did not pass the check: ${keptWords(n.why ?? '')}. This device replayed the log instead.`;
   if (n.kind === 'differed')
     return n.seq
       ? `The saved copy up to change ${n.seq.toLocaleString(LOCALE)}${n.maker ? `, made by ${n.maker},` : ''} was different from the log when this device checked it on ${day(n.at ?? 0)}.`
       : `This device's copy was different from the log when the device checked it on ${day(n.at ?? 0)}. The device then rebuilt its copy from the log.`;
   if (n.kind === 'too_big')
     return `This device's saved copy, ${mb(n.size ?? 0)} MB, is more than the server's limit of 200 MB, so the device did not upload it. It tries again in 7 days. Until then, new devices replay the log.`;
-  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)}${n.maker ? `, made by ${n.maker},` : ''} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
+  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)}${n.maker ? `, made by ${n.maker},` : ''} did not pass the check: ${keptWords(n.why ?? '')}. This device replayed the log instead.`;
 }
 
 // --- notifications -------------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // The tests of how snapshots are sealed and checked (protocol.md, Snapshots,
 // and step 7, 5a), without a server.
 import {test} from 'node:test';
+import {faultWords} from '../src/ui/words.ts';
 import {strict as assert} from 'node:assert';
 import * as wire from '../src/wire.ts';
 import * as rules from '../src/rules.ts';
@@ -23,7 +24,8 @@ const file = sodium.randombytes_buf(snap.PIECE * 2 + 100); // Three pieces.
 const refused = (fn: () => unknown, why: RegExp) =>
   assert.throws(
     fn,
-    (e: unknown) => e instanceof snap.NotUsed && why.test(e.message)
+    (e: unknown) =>
+      e instanceof snap.NotUsed && why.test(faultWords(e.code, e.data))
   );
 
 test('a sealed file opens to the same bytes, at any size', () => {
@@ -191,7 +193,9 @@ test('the maker must also be a current device of a writer now, with the key of n
     assert.throws(
       () => snap.checkMaker(latest, at.s, now),
       (e: unknown) =>
-        e instanceof snap.NotUsed && e.quiet && why.test(e.message)
+        e instanceof snap.NotUsed &&
+        e.quiet &&
+        why.test(faultWords(e.code, e.data))
     );
   const lost = structuredClone(at.s);
   lost.devices.get(wire.hex(at.device))!.revoked = true;

@@ -1,5 +1,6 @@
 // Snapshots and the check of a workspace (step 7) (review C.3.3).
 import * as wire from '../wire.ts';
+import {Fault, keepFault} from '../faults.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
 import {ApiError} from '../api.ts';
@@ -228,9 +229,8 @@ export abstract class EngineSnapshots extends EngineCore {
       typeof before === 'string' &&
       readers.rec(JSON.parse(before), 'data').hash === latest.hash
     )
-      throw new snap.NotUsed('this device found it bad before', true);
-    if (latest.size > snap.MAX_BYTES)
-      throw new snap.NotUsed('it is larger than the limit of the server');
+      throw new snap.NotUsed('found_bad_before', {}, true);
+    if (latest.size > snap.MAX_BYTES) throw new snap.NotUsed('over_limit');
     const {control, keys} = await this.controlEntries(ws);
     const {at, now} = snap.controlStates(
       control,
@@ -240,8 +240,7 @@ export abstract class EngineSnapshots extends EngineCore {
     );
     const made = snap.checkMaker(latest, at, now);
     const sealedKey = keys.get(latest.epoch);
-    if (!sealedKey)
-      throw new snap.NotUsed('this member has no key for it', true);
+    if (!sealedKey) throw new snap.NotUsed('no_key_for_it', {}, true);
     const key = openKey(
       ws.id,
       latest.epoch,
@@ -261,7 +260,7 @@ export abstract class EngineSnapshots extends EngineCore {
       );
     } catch (e) {
       if (e instanceof ApiError && e.code === 'too_large')
-        throw new snap.NotUsed('it is larger than the server said');
+        throw new snap.NotUsed('larger_than_said');
       throw e;
     }
     snap.checkSigned(sealed, latest, ws.id, made.signPk);
@@ -276,7 +275,8 @@ export abstract class EngineSnapshots extends EngineCore {
         SNAPSHOT_AFTER
       );
     } catch (e) {
-      if (e instanceof ForeignFile) throw new snap.NotUsed(e.message, e.quiet);
+      if (e instanceof ForeignFile)
+        throw new snap.NotUsed(e.code, e.data, e.quiet);
       throw e;
     }
     try {
@@ -311,7 +311,7 @@ export abstract class EngineSnapshots extends EngineCore {
       'bad',
       latest,
       maker,
-      {why: e.message, hash: latest.hash},
+      {why: keepFault(e), hash: latest.hash},
       maker ? '' : NO_DEVICE
     );
   }
@@ -383,9 +383,7 @@ export abstract class EngineSnapshots extends EngineCore {
       keys = page.keys;
       for (const e of page.entries) {
         if (e.kind !== 'control' || e.seq <= after)
-          throw new snap.NotUsed(
-            'the server sent the control entries out of order'
-          );
+          throw new snap.NotUsed('control_out_of_order');
         control.push({
           seq: e.seq,
           body: wire.b64d(e.body),
@@ -532,7 +530,7 @@ export abstract class EngineSnapshots extends EngineCore {
     await this.sync(hex); // to the head of the log
     const ws = await this.ws(hex);
     if (!rules.writes(ws.state, this.userHex))
-      throw new Error('Only earners and spenders keep a copy to check');
+      throw new Fault('copy_writers_only');
     const c = {done: 0, total: ws.appliedSeq, stop: false};
     this.checks.set(hex, c);
     this.emit({type: 'workspace', id: hex});
@@ -759,8 +757,7 @@ export abstract class EngineSnapshots extends EngineCore {
           entries = page.entries.filter(e => e.seq <= until());
         }
         // A page that makes no progress would repeat for ever.
-        if (!entries.length)
-          throw new Error('The server stopped the log before its end.');
+        if (!entries.length) throw new Fault('log_stopped_early');
         // Small parts let the calls of the screens run between them (review
         // C.4.3).
         for (let i = 0; i < entries.length; i += APPLY_PART) {

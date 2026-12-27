@@ -18,6 +18,7 @@ import type {Result} from '../../tallybound.ts';
 import {
   changeTitle,
   changeWhy,
+  keptWords,
   problemLine,
   snapshotLine,
   wsName,
@@ -65,7 +66,7 @@ export function workspaceStatus(app: App): TemplateResult {
   // Other screens show only a notice, without these details (Q4).
   const snapshots = (v.problems?.snapshots ?? []).map(snapshotLine);
   const details = [
-    w.reason ? sentence(w.reason) : '',
+    w.reason ? sentence(keptWords(w.reason)) : '',
     ...problems,
     ...snapshots,
   ].filter(Boolean);

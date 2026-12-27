@@ -5,6 +5,7 @@
 
 import * as rules from './rules.ts';
 import * as wire from './wire.ts';
+import {Fault, type FaultData} from './faults.ts';
 import {sodium} from './wire.ts';
 
 type Bytes = Uint8Array;
@@ -56,16 +57,17 @@ export type Latest = {
  * A `quiet` cause is not a fault. The device replays the log and shows no
  * message.
  */
-export class NotUsed extends Error {
+export class NotUsed extends Fault {
   quiet: boolean;
   /**
    * Make the error.
    *
-   * @param message - The cause, in words.
+   * @param code - The cause, as a code (words in ui/words.ts).
+   * @param data - The values for its words.
    * @param quiet - True if the cause is not a fault.
    */
-  constructor(message: string, quiet = false) {
-    super(message);
+  constructor(code: string, data: FaultData = {}, quiet = false) {
+    super(code, data);
     this.quiet = quiet;
   }
 }
@@ -131,7 +133,7 @@ export function open(
 ): Bytes {
   const H = sodium.crypto_secretstream_xchacha20poly1305_HEADERBYTES;
   const piece = PIECE + sodium.crypto_secretstream_xchacha20poly1305_ABYTES;
-  if (sealed.length <= H) throw new NotUsed('the file stops before its end');
+  if (sealed.length <= H) throw new NotUsed('file_short');
   const state = sodium.crypto_secretstream_xchacha20poly1305_init_pull(
     sealed.subarray(0, H),
     fileKey(key)
@@ -143,15 +145,11 @@ export function open(
       sealed.subarray(at, at + piece),
       at === H ? fileAd(wsId, seq, epoch) : null
     );
-    if (!r) throw new NotUsed('a piece of the file was changed');
+    if (!r) throw new NotUsed('piece_changed');
     const final =
       r.tag === sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL;
     if (final !== at + piece >= sealed.length)
-      throw new NotUsed(
-        final
-          ? 'the file continues after its end'
-          : 'the file stops before its end'
-      );
+      throw new NotUsed(final ? 'file_long' : 'file_short');
     out.push(r.message);
   }
   return wire.concat(...out);
@@ -210,11 +208,12 @@ export function controlStates(
     );
   } catch (err) {
     if (err instanceof rules.Invalid)
-      throw new NotUsed(
-        `control entry ${err.seq ?? '?'} is invalid (${err.code})`
-      );
+      throw new NotUsed('control_invalid', {
+        seq: err.seq ?? '?',
+        code: err.code,
+      });
     if (err instanceof rules.OtherWorkspace)
-      throw new NotUsed('the control entries belong to another workspace');
+      throw new NotUsed('control_other_workspace');
     throw err;
   }
   return {at: at ?? state, now: state};
@@ -243,23 +242,18 @@ export function checkMaker(
 ): Maker {
   const device = wire.uuidHex(latest.device_id) ?? '';
   const cert = at.devices.get(device);
-  if (!cert || cert.revoked)
-    throw new NotUsed('the device that made it was not a current device then');
+  if (!cert || cert.revoked) throw new NotUsed('maker_not_current_then');
   if (!rules.isMember(at, cert.userId))
-    throw new NotUsed('the member whose device made it was not a member then');
+    throw new NotUsed('maker_not_member_then');
   if (!rules.writes(at, cert.userId))
-    throw new NotUsed('the member whose device made it could not write then');
-  if (!now.keyCommitments.has(latest.epoch))
-    throw new NotUsed('it names a key that the log does not have');
+    throw new NotUsed('maker_cannot_write_then');
+  if (!now.keyCommitments.has(latest.epoch)) throw new NotUsed('unknown_key');
   const current = now.devices.get(device);
   if (!current || current.revoked)
-    throw new NotUsed(
-      'the device that made it is not a current device now',
-      true
-    );
+    throw new NotUsed('maker_not_current_now', {}, true);
   if (!rules.isMember(now, cert.userId) || !rules.writes(now, cert.userId))
-    throw new NotUsed('the member whose device made it cannot write now', true);
-  if (latest.epoch !== now.epoch) throw new NotUsed('it uses an old key', true);
+    throw new NotUsed('maker_cannot_write_now', {}, true);
+  if (latest.epoch !== now.epoch) throw new NotUsed('old_key', {}, true);
   return {signPk: cert.signPk, userId: cert.userId, name: cert.name};
 }
 
@@ -283,7 +277,7 @@ export function checkSigned(
 ): void {
   const hash = wire.blake2b(sealed);
   if (!wire.equal(hash, wire.b64d(latest.hash)))
-    throw new NotUsed('the file is not the one the server describes');
+    throw new NotUsed('file_not_described');
   if (
     !wire.verify(
       signPk,
@@ -291,7 +285,7 @@ export function checkSigned(
       wire.b64d(latest.signature)
     )
   )
-    throw new NotUsed('its signature does not match');
+    throw new NotUsed('snapshot_bad_signature');
 }
 
 /**
@@ -319,7 +313,7 @@ export function checkFile(
   now: rules.State
 ): void {
   if (read.appliedSeq !== seq)
-    throw new NotUsed(`it holds the log up to ${read.appliedSeq}, not ${seq}`);
+    throw new NotUsed('wrong_seq', {have: read.appliedSeq, want: seq});
   const want = control.filter(e => e.seq <= seq);
   const same =
     read.control.length === want.length &&
@@ -329,10 +323,10 @@ export function checkFile(
         wire.equal(r.body, want[i].body) &&
         wire.equal(r.signature, want[i].signature)
     );
-  if (!same) throw new NotUsed("its control entries are not the log's");
+  if (!same) throw new NotUsed('control_differs');
   for (const k of read.keys) {
     const c = now.keyCommitments.get(k.epoch);
     if (!c || !wire.equal(wire.keyCommitment(wsId, k.epoch, k.key), c))
-      throw new NotUsed(`its key for epoch ${k.epoch} does not match the log`);
+      throw new NotUsed('key_differs', {epoch: k.epoch});
   }
 }

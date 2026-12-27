@@ -10,6 +10,7 @@ import sqlite3InitModule, {
   type SAHPoolUtil,
   type Sqlite3Static,
 } from '@sqlite.org/sqlite-wasm';
+import {Fault, type FaultData} from './faults.ts';
 
 export type Db = Database;
 
@@ -159,7 +160,7 @@ export class Storage {
         [s.capi.SQLITE_DBCONFIG_ENABLE_VIEW, 0],
       ] as const)
         if (s.capi.sqlite3_db_config(p, op, on, 0))
-          throw new ForeignFile('the database cannot be made safe to read');
+          throw new ForeignFile('unsafe_db');
       db.exec("attach ':memory:' as f");
       const rc = s.capi.sqlite3_deserialize(
         p,
@@ -170,15 +171,14 @@ export class Storage {
         s.capi.SQLITE_DESERIALIZE_FREEONCLOSE |
           s.capi.SQLITE_DESERIALIZE_READONLY
       );
-      if (rc) throw new ForeignFile('the file inside is not a saved copy');
+      if (rc) throw new ForeignFile('not_a_copy');
       let version: number;
       try {
         version = Number(db.selectValue('pragma f.user_version'));
       } catch {
-        throw new ForeignFile('the file inside is not a saved copy');
+        throw new ForeignFile('not_a_copy');
       }
-      if (version > schema.length)
-        throw new ForeignFile('a newer version of the app made it', true);
+      if (version > schema.length) throw new ForeignFile('newer_app', {}, true);
       migrate(db, schema.slice(0, version));
       // The objects of the file must be the objects of this schema at its
       // version. The statistics of the planner are not copied.
@@ -200,10 +200,9 @@ export class Storage {
       } catch {
         same = false;
       }
-      if (!same)
-        throw new ForeignFile('its tables are not the tables of a saved copy');
+      if (!same) throw new ForeignFile('wrong_tables');
       if (db.selectValue('pragma f.integrity_check') !== 'ok')
-        throw new ForeignFile('the file inside is damaged');
+        throw new ForeignFile('damaged');
       // The names come from this app's own schema, not from the file.
       for (const t of db
         .selectValues(
@@ -236,7 +235,7 @@ export class Storage {
             `select count(*) from f."${t}" where ${bad.join(' or ')}`
           ) !== 0
         )
-          throw new ForeignFile(`its table ${t} has wrong values`);
+          throw new ForeignFile('wrong_values', {table: t});
         db.exec(
           `insert into main."${t}" (${list}) select ${list} from f."${t}"`
         );
@@ -245,12 +244,12 @@ export class Storage {
       migrate(db, schema);
       for (const [t, bad] of Object.entries(after))
         if (db.selectValue(`select count(*) from "${t}" where ${bad}`) !== 0)
-          throw new ForeignFile(`its table ${t} has wrong values`);
+          throw new ForeignFile('wrong_values', {table: t});
       return db;
     } catch (e) {
       db.close();
       if (e instanceof ForeignFile) throw e;
-      throw new ForeignFile('the file inside is not a saved copy');
+      throw new ForeignFile('not_a_copy');
     }
   }
 
@@ -345,16 +344,17 @@ const TYPES: Record<string, string> = {
  *
  * A `quiet` cause is not a fault.
  */
-export class ForeignFile extends Error {
+export class ForeignFile extends Fault {
   quiet: boolean;
   /**
    * Make the error.
    *
-   * @param message - The cause, in words.
+   * @param code - The cause, as a code (words in ui/words.ts).
+   * @param data - The values for its words.
    * @param quiet - True if the cause is not a fault.
    */
-  constructor(message: string, quiet = false) {
-    super(message);
+  constructor(code: string, data: FaultData = {}, quiet = false) {
+    super(code, data);
     this.quiet = quiet;
   }
 }

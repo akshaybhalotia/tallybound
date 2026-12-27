@@ -1,5 +1,6 @@
 // Accounts, entries, recurring entries, reminders, imports, debts and history (review C.3.3).
 import * as wire from '../wire.ts';
+import {Fault} from '../faults.ts';
 import {monthLong, shortDay} from '../dates.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
@@ -507,7 +508,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
     const a = ws.entity('account', id);
-    if (!a || a.deleted) throw new Error('no such account');
+    if (!a || a.deleted) throw new Fault('account_gone');
     const r = this.reconciled(
       ws,
       id,
@@ -705,7 +706,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
     const a = ws.entity('account', id);
-    if (!a || a.deleted) throw new Error('no such account');
+    if (!a || a.deleted) throw new Fault('account_gone');
     const now = this.reconciled(
       ws,
       id,
@@ -722,7 +723,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       now.base + ticked.reduce((sum, t) => sum + open.get(t)!, 0) !==
       r.balance
     )
-      throw new Error('it does not balance any more. Look at it again');
+      throw new Fault('not_balanced');
     await this.write(hex, 'reconcile', f.newId(), 'create', {
       account: id,
       date: r.date,
@@ -810,9 +811,8 @@ export abstract class EngineMoney extends EngineSnapshots {
      */
     const zero = async () => {
       const a = (await this.accounts(hex)).find(x => x.id === id);
-      if (!a) throw new Error('no such account');
-      if (a.balance !== 0)
-        throw new Error('you can close only an account at a zero balance');
+      if (!a) throw new Fault('account_gone');
+      if (a.balance !== 0) throw new Fault('close_nonzero');
     };
     await zero();
     if (hex === this.personalHex())
@@ -972,7 +972,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       ? (await this.open(personal)).entity('account', wire.fromHex(accountId))
       : null;
     if (!a || a.deleted || (a.fields.closed === true && !stopped))
-      throw new Error('no such account');
+      throw new Fault('account_gone');
     await this.setShared(homeHex, accountId, {
       name: a.fields.name,
       currency: a.fields.currency,
@@ -1942,9 +1942,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       main &&
       this.accountCurrency(ws, posts.account) !== main
     )
-      throw new Error(
-        'This one is in two currencies: stop it and add it again with the two amounts'
-      );
+      throw new Fault('two_currencies');
     if (!old.ends || readers.str(old.ends) > from)
       this.toOutbox(ws, 'rule', wire.fromHex(id), 'update', {ends: from});
     this.toOutbox(ws, 'rule', nid, 'create', rule);
@@ -2707,7 +2705,7 @@ export abstract class EngineMoney extends EngineSnapshots {
    */
   async setReminderPrefs(p: {at?: string; off?: string[]}): Promise<void> {
     const ps = this.personalHex();
-    if (!ps) throw new Error('no personal workspace');
+    if (!ps) throw new Fault('no_personal');
     const ws = await this.open(ps);
     const fields: wire.Fields = {
       ...(p.at ? {remind_at: p.at} : {}),
@@ -3403,9 +3401,10 @@ export abstract class EngineMoney extends EngineSnapshots {
       const problem =
         check(idsIn(t.fields)) && check({...idsIn(t.fields), amount_main: 1});
       if (problem)
-        throw new Error(
-          `You cannot save the transfer on ${readers.str(t.fields.date)} (${problem}). Save its rows apart instead`
-        );
+        throw new Fault('transfer_rows', {
+          date: readers.str(t.fields.date),
+          problem,
+        });
     }
     this.toOutbox(ws, 'import', id, 'create', {
       accounts: importPlan.accounts.map(wire.fromHex),
@@ -3656,7 +3655,7 @@ export abstract class EngineMoney extends EngineSnapshots {
   async undoView(hex: string, importId: string): Promise<UndoView> {
     const ws = await this.open(hex);
     const imp = ws.entity('import', wire.fromHex(importId));
-    if (!imp) throw new Error('no such import');
+    if (!imp) throw new Fault('import_gone');
     const importAccounts = new Set(
       readers.listOf(imp.fields.accounts, readers.bytes).map(wire.hex)
     );
@@ -4204,7 +4203,7 @@ export abstract class EngineMoney extends EngineSnapshots {
         'rule',
       ].includes(type)
     )
-      throw new Error('no history for that');
+      throw new Fault('no_history');
     const eid = wire.fromHex(id);
     const all = ws.applied(type, eid);
     const names = await this.nameMap(
@@ -4495,7 +4494,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       (this.draftAnswers(ws).get(headId)?.month ?? '') > readers.str(c.month)
     )
       // The answer came here, or on another device first.
-      throw new Error('another person answered that first');
+      throw new Fault('answered_first');
     const {month: _m, ...answer} = c;
     const draft = await this.draftFor(
       hex,
