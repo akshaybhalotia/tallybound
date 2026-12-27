@@ -37,6 +37,7 @@ import {NAME_MAX} from '../../content.ts';
 import {openPalette, paletteKey} from '../palette.ts';
 import * as readers from '../../check.ts';
 import {olderThanRan} from '../updates.ts';
+import {MAIN_PLACES, mainPlaces, TABS} from '../places.ts';
 
 type Screen = {
   title: string;
@@ -44,25 +45,30 @@ type Screen = {
   render: (app: App) => TemplateResult;
 };
 
-// The main screens, by path, with the number key that opens each screen.
-// Only a household has the Members screen.
-const MAIN: Array<[path: string, screen: Screen]> = [
-  ['/', {title: 'Log', key: '1', render: log}],
-  ['/budget', {title: 'Budget', key: '2', render: budget}],
-  ['/analytics', {title: 'Analytics', key: '3', render: analytics}],
-  ['/books', {title: 'Books', key: '4', render: books}],
-  ['/members', {title: 'Members', key: '5', render: members}],
-];
+// The screen of each main place (the list is in places.ts).
+const RENDER: Record<string, (app: App) => TemplateResult> = {
+  '/': log,
+  '/budget': budget,
+  '/analytics': analytics,
+  '/books': books,
+  '/members': members,
+};
+const MAIN: Array<[path: string, screen: Screen]> = MAIN_PLACES.map(p => [
+  p.path,
+  {title: p.label, key: p.key, render: RENDER[p.path]},
+]);
 /**
  * Find the main screens for this workspace.
  *
  * @param app - The app.
  * @returns The main screens. Members is in the list only for a household.
  */
-const mainFor = (app: App) =>
-  MAIN.filter(
-    ([path]) => path !== '/members' || app.workspace?.kind === 'household'
+const mainFor = (app: App) => {
+  const shown = new Set(
+    mainPlaces(app.workspace?.kind === 'household').map(p => p.path)
   );
+  return MAIN.filter(([path]) => shown.has(path));
+};
 
 // The screens of the app after the sign-in, by path.
 const ROUTES: Array<[RegExp, Screen]> = [
@@ -186,14 +192,6 @@ export function onKey(app: App, e: KeyboardEvent): void {
   }
 }
 
-const TABS: Array<[path: string, label: string, icon: string]> = [
-  ['/', 'Log', 'tab-log'],
-  ['/budget', 'Budget', 'tab-budget'],
-  ['/analytics', 'Analytics', 'tab-analytics'],
-  ['/books', 'Books', 'tab-books'],
-  ['/settings', 'More', 'tab-more'],
-];
-
 /**
  * Show the frame of the app, with the screen for the path.
  *
@@ -247,7 +245,7 @@ export function shell(app: App): TemplateResult {
         <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : 'Notifications'}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
         ${busy ? html`<span class="badge">${logo('loading')}</span>` : nothing}${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
       <main class="content" aria-busy=${busy ? 'true' : 'false'}><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
-      ${asked ? nothing : html`<nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>`}
+      ${asked ? nothing : html`<nav class="tabs" aria-label="Screens">${TABS.map(({path, label, icon}) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>`}
     </div>
   </div>`;
 }

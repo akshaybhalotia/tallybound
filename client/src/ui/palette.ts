@@ -26,6 +26,7 @@ import {planNext} from './screens/drafts.ts';
 import {lockSetting} from './screens/lock.ts';
 import {savedViews, viewHref} from './views.ts';
 import * as readers from '../check.ts';
+import {mainPlaces, OTHER_PLACES} from './places.ts';
 
 type Choice = Item & {run: () => void; recent?: boolean};
 const HEADING: Record<Section, string> = {
@@ -217,26 +218,11 @@ async function choices(app: App): Promise<Choice[]> {
     recent = true
   ) =>
     out.push({id, section: 'place', label, words, meta, run: go(path), recent});
-  const membersScreen: Array<[string, string, string?]> =
-    app.workspace?.kind === 'household' ? [['/members', 'Members', '5']] : [];
-  const screens: Array<[string, string, string?]> = [
-    ['/', 'Log', '1'],
-    ['/budget', 'Budget', '2'],
-    ['/analytics', 'Analytics', '3'],
-    ['/books', 'Books', '4'],
-    ...membersScreen,
-    ['/notifications', 'Notifications'],
-    ['/settings', 'Settings'],
-    ['/settings/devices', 'Signed-in devices'],
-    ['/settings/lock', 'App lock'],
-    ['/settings/export', 'Export'],
-    ['/settings/backups', 'Backups'],
-    ['/repeating', 'Repeating'],
-    ['/budget/drafts', 'Drafts'],
-    ['/budget/projection', 'Projection'],
-    ['/budget/whatif', 'What-if'],
+  const screens = [
+    ...mainPlaces(app.workspace?.kind === 'household'),
+    ...OTHER_PLACES,
   ];
-  for (const [path, label, key] of screens)
+  for (const {path, label, key} of screens)
     out.push({
       id: `screen:${path}`,
       section: 'place',
