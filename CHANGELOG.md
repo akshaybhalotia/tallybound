@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Faster:** a save in a household no longer waits for the copies in your personal books. A sync that changes nothing keeps what the screens have loaded. The Log loads again only when its data changes. The monthly check of a workspace waits for a minute with no change from you. It does not run while the device saves data or uses a cellular network, and the screens work while it runs. A device that was away starts from an earlier saved copy. A device does not upload a saved copy when a different device sent one in the last week. The password stretch frees its memory when it ends, and tells you if the device does not have enough memory.
   - **"Check this workspace" finds a log that the server changed:** if the server sends a different log, the device keeps its copy, blames no member, and tells the other earners: "‹Household›: the server's log is different from the one that “Partner”'s device checked. Open Tallybound to see it."
   - **The app tells you about an earlier version:** "This update is an earlier version (1.5.0 → 1.4.0)…", with "Keep this version" or "Use this update". About keeps a warning while the earlier version runs.
   - **A saved copy is examined more before use:** its tables, its values and its keys. A copy that fails because of the server names no member.
