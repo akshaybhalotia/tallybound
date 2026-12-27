@@ -40,13 +40,7 @@ import {
   ruleLoan,
 } from '../repeat.ts';
 import {plan, readLoan, type Loan} from '../loan.ts';
-import {
-  dueFor,
-  statementAfter,
-  statementOn,
-  statementsBetween,
-  cardDays,
-} from '../card.ts';
+import {cardDays, cardStatusOf} from '../card.ts';
 import {
   flowMonth,
   lastDayOk,
@@ -314,77 +308,28 @@ export abstract class EngineMoney extends EngineSnapshots {
     live = ws.liveEntries(),
     today = localDay()
   ) {
-    const days = cardDays(a);
-    const latest = statementOn(days, today);
-    if (latest < readers.str(a.opened))
-      return {
-        next: statementsBetween(
-          days,
-          readers.str(a.opened),
-          statementAfter(days, readers.str(a.opened))
-        )[0],
-      };
     const on = live.flatMap(e =>
       effects(e.type, e.fields)
         .filter(([x]) => wire.equal(x, id))
-        .map(([, n]) => ({e, n}))
+        .map(([, n]) => ({
+          date: readers.str(e.fields.date),
+          n,
+          transfer: e.type === 'transfer',
+        }))
     );
-    /**
-     * Calculate what the card owed at the end of a day.
-     *
-     * @param day - The date.
-     * @returns The amount, 0 or more.
-     * @throws Malformed if a field has an incorrect type.
-     */
-    const owedAt = (day: string) =>
-      Math.max(
-        0,
-        -(
-          readers.num(a.opening) +
-          on
-            .filter(x => readers.str(x.e.fields.date) <= day)
-            .reduce((s, x) => s + x.n, 0)
-        )
-      );
-    /**
-     * Get the minimum that the user typed from the statement of a day.
-     *
-     * @param day - The statement date.
-     * @returns The minimum, or undefined if there is none or if it is 0.
-     * @throws Malformed if a field has an incorrect type.
-     */
-    const minimumOf = (day: string) =>
-      readers.optNum(
-        ws.entity('statement', f.statementId(id, day))?.fields.minimum
-      ) || undefined;
-    const paid = on
-      .filter(
-        x =>
-          x.e.type === 'transfer' &&
-          x.n > 0 &&
-          readers.str(x.e.fields.date) > latest
-      )
-      .reduce((s, x) => s + x.n, 0);
-    const owed = owedAt(latest);
-    const earlier = statementsBetween(days, readers.str(a.opened), latest)
-      .toReversed()
-      .slice(1, 12)
-      .map(day => ({
-        date: day,
-        owed: owedAt(day),
-        minimum: minimumOf(day),
-        due: dueFor(days, day),
-      }));
-    return {
-      statement: latest,
-      owed,
-      paid,
-      left: Math.max(0, owed - paid),
-      minimum: minimumOf(latest),
-      due: dueFor(days, latest),
-      next: statementAfter(days, latest),
-      earlier,
-    };
+    return cardStatusOf(
+      {
+        ...cardDays(a),
+        opened: readers.str(a.opened),
+        opening: readers.num(a.opening),
+      },
+      on,
+      day =>
+        readers.optNum(
+          ws.entity('statement', f.statementId(id, day))?.fields.minimum
+        ) || undefined,
+      today
+    );
   }
 
   /**
