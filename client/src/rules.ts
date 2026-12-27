@@ -6,6 +6,7 @@
 // (rule 4) are in a different file.
 
 import * as wire from './wire.ts';
+import {Fault} from './faults.ts';
 import * as readers from './check.ts';
 
 type Bytes = Uint8Array;
@@ -63,7 +64,7 @@ export class Invalid extends Error {
  *
  * This is not a verdict. It tells that the app is out of date.
  */
-export class NewerRules extends Error {}
+export class NewerRules extends Fault {}
 
 type Member = {
   role: string;
@@ -911,10 +912,7 @@ export function checkChange(
   // Do this check before rule 2, because newer rules can give a role more
   // scopes. Do it after rule 1, so that only the change of a member can stop a
   // device.
-  if (rulesVersion > knownRules)
-    throw new NewerRules(
-      'a change follows content rules that this app does not know yet'
-    );
+  if (rulesVersion > knownRules) throw new NewerRules('newer_rules');
 
   // Rule 2: the author is a member with the scope. Only the member of a display
   // name (profile) can write it. The role does not change this.

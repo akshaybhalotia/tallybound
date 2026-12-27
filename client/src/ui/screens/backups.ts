@@ -3,7 +3,14 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
-import {call, deviceWord, error, loadKeyed, screenState} from '../util.ts';
+import {
+  call,
+  deviceWord,
+  error,
+  loadKeyed,
+  screenState,
+  sentence,
+} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
 import {checkResultWords, checkWords, localDay, wsName} from '../words.ts';
 import {sticker} from '../stickers.ts';
@@ -235,7 +242,7 @@ function savedCopy(app: App): TemplateResult {
   /** Start the check of the workspace. If the start fails, show the error. */
   const check = () =>
     void call('checkWorkspace', app.current).catch((e: unknown) => {
-      app.error = e instanceof Error ? e.message : String(e);
+      app.error = sentence(e);
       app.requestUpdate();
     });
   const server = c.unknown

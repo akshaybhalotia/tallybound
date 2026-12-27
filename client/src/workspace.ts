@@ -3,6 +3,7 @@
 // "The workspace log"). It also builds the entries that this device sends.
 
 import * as wire from './wire.ts';
+import {Fault} from './faults.ts';
 import * as rules from './rules.ts';
 import * as f from './formats.ts';
 import {
@@ -145,7 +146,7 @@ export type Entry =
  * The code does not apply this entry or the entries after it. It saves all the
  * entries before it.
  */
-export class StopApplying extends Error {}
+export class StopApplying extends Fault {}
 /**
  * The log broke a rule that only the server can break, or a rule that devices
  * must refuse. The code stops and does not apply more entries.
@@ -275,12 +276,9 @@ export function openKey(
       // Try the next key.
     }
   }
-  if (!key)
-    throw new NotSealedToYou(`the key for epoch ${epoch} is not sealed to you`);
+  if (!key) throw new NotSealedToYou('not_sealed_to_you', {epoch});
   if (!wire.equal(wire.keyCommitment(wsId, epoch, key), commitment)) {
-    throw new Unverifiable(
-      `the key for epoch ${epoch} does not match the one its rotation signed`
-    );
+    throw new Unverifiable('key_not_signed', {epoch});
   }
   return key;
 }
@@ -443,7 +441,7 @@ export class Workspace {
   allKeys(me: Me): Map<number, Bytes> {
     const keys = this.keyMap(me);
     for (let e = 0; e <= this.state.epoch; e++)
-      if (!keys.has(e)) throw new Unverifiable(`no key for epoch ${e}`);
+      if (!keys.has(e)) throw new Unverifiable('no_key', {epoch: e});
     return keys;
   }
 
@@ -512,9 +510,10 @@ export class Workspace {
       this.db.transaction(() => {
         for (const e of entries) {
           if (e.seq !== this.appliedSeq + 1) {
-            stop = new Unverifiable(
-              `the log skips from ${this.appliedSeq} to ${e.seq}`
-            );
+            stop = new Unverifiable('log_skips', {
+              from: this.appliedSeq,
+              to: e.seq,
+            });
             return;
           }
           try {
@@ -551,7 +550,7 @@ export class Workspace {
             }
             if (err instanceof wire.WireError) {
               // bad base64 or a missing field
-              stop = new Unverifiable(`entry ${e.seq} is malformed`);
+              stop = new Unverifiable('entry_malformed', {seq: e.seq});
               return;
             }
             throw err;
@@ -945,14 +944,15 @@ export class Workspace {
       );
     } catch (err) {
       if (err instanceof rules.Invalid)
-        throw new Unverifiable(
-          `control entry ${e.seq} is invalid (${err.code})`
-        );
+        throw new Unverifiable('control_invalid', {
+          seq: e.seq,
+          code: err.code,
+        });
       if (err instanceof rules.OtherWorkspace)
         throw new Unverifiable(
           err.which === 'create'
-            ? 'this is not the workspace that the invite link was for'
-            : 'this log belongs to another workspace'
+            ? 'invite_other_workspace'
+            : 'log_other_workspace'
         );
       throw err;
     }
@@ -1060,7 +1060,7 @@ export class Workspace {
         RULES_VERSION
       );
     } catch (err) {
-      if (err instanceof rules.NewerRules) throw new UpdateApp(err.message);
+      if (err instanceof rules.NewerRules) throw new UpdateApp('newer_rules');
       if (err instanceof rules.Invalid || err instanceof wire.WireError)
         return record(
           err instanceof rules.Invalid ? err.code : 'malformed',
@@ -1081,7 +1081,7 @@ export class Workspace {
     }
     const epoch = readers.num(env.epoch);
     const key = this.key(epoch, me);
-    if (!key) throw new MissingKey(`no key for epoch ${epoch}`);
+    if (!key) throw new MissingKey('missing_key', {epoch});
     if (change.deviceSeq !== null) {
       this.deviceSeqs.set(change.deviceId, change.deviceSeq);
       this.db.exec({
@@ -1752,7 +1752,7 @@ export class Workspace {
    */
   change(me: Me, p: Pending, deviceSeq: number | null): Entry {
     const key = this.key(p.epoch, me);
-    if (!key) throw new Unverifiable(`no key for epoch ${p.epoch}`);
+    if (!key) throw new Unverifiable('no_key', {epoch: p.epoch});
     const envelope = wire.encode({
       v: 1,
       rules: RULES_VERSION,

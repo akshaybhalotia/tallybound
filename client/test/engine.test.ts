@@ -843,7 +843,7 @@ test('approving a new device: typed code, and scanned link', opts, async () => {
   }
   await assert.rejects(
     laptop.engine.approveDevice('0000-0000-0000-0000-0000-0000'),
-    /no new device/
+    /no_waiting_device/
   );
 });
 
@@ -852,7 +852,7 @@ test('unlocking with the recovery code, and replacing it', opts, async () => {
   const phone = await lockedDevice(username);
   await assert.rejects(
     phone.engine.unlockWithRecoveryCode(laptop.engine.newRecoveryCode()),
-    /is not correct/
+    /recovery_wrong/
   );
   await phone.engine.unlockWithRecoveryCode(code.toLowerCase());
   assert.equal(phone.engine.status, 'ready');
@@ -862,7 +862,7 @@ test('unlocking with the recovery code, and replacing it', opts, async () => {
   const tablet = await lockedDevice(username, 'Tablet');
   await assert.rejects(
     tablet.engine.unlockWithRecoveryCode(code),
-    /is not correct/,
+    /recovery_wrong/,
     'the old code no longer works'
   );
   await tablet.engine.unlockWithRecoveryCode(fresh);
@@ -1161,7 +1161,7 @@ test(
       ]
     );
 
-    await assert.rejects(e.closeAccount(ws, savings), /zero balance/);
+    await assert.rejects(e.closeAccount(ws, savings), /close_nonzero/);
     await e.editAccount(ws, savings, {name: 'Old savings', opening: 0});
     await e.closeAccount(ws, savings);
     await assert.rejects(
@@ -1485,7 +1485,7 @@ test(
       ['Travel card', 20000, true],
     ]);
     await assert.rejects(e.deleteAccount(ws, cash), /has_entries/);
-    await assert.rejects(e.closeAccount(ws, cash), /zero balance/);
+    await assert.rejects(e.closeAccount(ws, cash), /close_nonzero/);
 
     await e.editEntry(ws, 'transfer', t, {amount: 200000});
     await s.syncAll();
@@ -1985,7 +1985,7 @@ test(
         {month: '2027-01-01', choice: 'pause'},
         '2026-12-20'
       ),
-      /answered that first/,
+      /answered_first/,
       'not asked yet in December'
     );
     const draft = await e.answerTarget(
@@ -2002,7 +2002,7 @@ test(
     );
     await assert.rejects(
       e.answerTarget(ws, trip, {month: '2027-01-01', choice: 'stop'}, jan),
-      /answered that first/
+      /answered_first/
     );
     await assert.rejects(
       e.makeLive(ws, draft, jan),
@@ -2156,7 +2156,7 @@ test(
     device.offline = true;
     await assert.rejects(
       e.answerLeftovers(ws, [{month: '2026-12-01', account: savings}], dec),
-      /answered that first/,
+      /answered_first/,
       "December hasn't ended"
     );
     await e.answerLeftovers(ws, [{month: day, account: savings}], dec);
@@ -2998,7 +2998,7 @@ test(
         balance: 1,
         ticked: [t, gone],
       }),
-      /does not balance any more/
+      /not_balanced/
     );
     await e.saveReconcile(ws, savings, {
       date: '2026-12-16',
@@ -4792,7 +4792,7 @@ test(
     const dec = '2026-12-21';
     await assert.rejects(
       e.startDraft(ws, '2026-12-01', 'Too late', dec),
-      /month started\./
+      /month_started_/
     );
     const hike = await e.startDraft(ws, '2027-01-01', 'Salary hike', dec);
     await e.planHead(ws, hike, groceries, {
@@ -4888,10 +4888,7 @@ test(
       ['Cheaper groceries', false, true],
       ['Salary hike', true, false],
     ]);
-    await assert.rejects(
-      e.makeLive(ws, cheaper, dec),
-      /Make this draft current first/
-    );
+    await assert.rejects(e.makeLive(ws, cheaper, dec), /behind_live/);
     await e.bringUpToDate(ws, cheaper);
     const up = await e.draft(ws, cheaper, null, dec);
     assert.deepEqual(
@@ -4909,7 +4906,7 @@ test(
     );
     await assert.rejects(
       e.makeLive(ws, cheaper, '2027-01-02'),
-      /month started\./,
+      /month_started_/,
       "a month that's started can't change (13a)"
     );
 
@@ -5327,7 +5324,7 @@ test(
     );
     await e.newScenario(ws, dec);
     await e.newScenario(ws, dec);
-    await assert.rejects(e.newScenario(ws, dec), /Three at most/);
+    await assert.rejects(e.newScenario(ws, dec), /three_at_most/);
     await e.deleteScenario(ws, s);
     assert.deepEqual(
       (await e.scenarios(ws, dec)).scenarios.map(x => x.name),
@@ -5369,7 +5366,7 @@ test(
 
     await assert.rejects(
       e.setDay(ws, '2026-12', {day: 5}, dec),
-      /month started\./
+      /month_started_/
     );
     await e.setDay(ws, '2027-02', {rule: 'last_working'}, dec);
     const jan = await e.budget(ws, '2027-01-10');
@@ -5389,13 +5386,13 @@ test(
     // The draft must move before it becomes live.
     const d = await e.draft(ws, march, null, dec);
     assert.deepEqual(d.moved, {name: '2027-03', to: '2027-02-26'});
-    await assert.rejects(e.makeLive(ws, march, dec), /Move it first/);
+    await assert.rejects(e.makeLive(ws, march, dec), /month_day_changed/);
     await e.editDraft(ws, march, {month: '2027-02-26'}, dec);
     assert.equal((await e.draft(ws, march, null, dec)).moved, null);
     await e.makeLive(ws, march, dec);
     await assert.rejects(
       e.setDay(ws, '2027-03', {day: 5}, dec),
-      /Spring is live from March 2027: its month would move/
+      /month_would_move.*"draft":"Spring","month":"March 2027"/
     );
 
     // March starts early, 4 days before Fri 26 Feb.
@@ -5412,7 +5409,7 @@ test(
       [b.month!.name, b.month!.start, b.days!.undo, b.heads[0].month.given],
       ['2027-03', day, {name: '2027-03', spent: false}, 1300000]
     );
-    await assert.rejects(e.undoEarly(ws, '2027-02-23'), /Only on the day/);
+    await assert.rejects(e.undoEarly(ws, '2027-02-23'), /only_start_day/);
     await e.undoEarly(ws, day);
     assert.equal((await e.budget(ws, day)).month!.name, '2027-02');
     await e.startEarly(ws, day);
@@ -5428,7 +5425,7 @@ test(
       [true, 100000],
       'the spend counts in March'
     );
-    await assert.rejects(e.undoEarly(ws, day), /Someone spent money from it/);
+    await assert.rejects(e.undoEarly(ws, day), /spent_from/);
     assert.deepEqual(e.attention(), []);
   }
 );
@@ -5613,7 +5610,7 @@ test(
     );
     await assert.rejects(
       e.headMonth(ws, groceries, '2026-10', today),
-      /is not there/
+      /month_gone/
     );
   }
 );

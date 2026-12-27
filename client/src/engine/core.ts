@@ -1,5 +1,6 @@
 // The core of the engine: the device, the session, the workspaces, sync and the control entries (review C.3.3).
 import * as wire from '../wire.ts';
+import {Fault, keepFault} from '../faults.ts';
 import {shortDay} from '../dates.ts';
 import * as rules from '../rules.ts';
 import * as f from '../formats.ts';
@@ -352,7 +353,7 @@ export abstract class EngineCore {
    */
   protected me(): Me {
     const a = this.account;
-    if (!a?.umk) throw new Error('locked');
+    if (!a?.umk) throw new Fault('locked');
     const row = this.db.selectObject(
       'select exchange_sk, identity_seed from pending_keys'
     );
@@ -612,7 +613,7 @@ export abstract class EngineCore {
     deviceName: string;
     recoveryCode: string;
   }): Promise<void> {
-    if (this.account) throw new Error('this device is signed in');
+    if (this.account) throw new Fault('signed_in');
     const userId = f.newId();
     const device = this.newDevice(o.deviceName);
     const umk = f.random(32);
@@ -743,9 +744,7 @@ export abstract class EngineCore {
       return typeof v === 'number' && v >= KDF[k] && v <= KDF_MAX[k];
     };
     if (salt.length !== 16 || !within('opslimit') || !within('memlimit')) {
-      throw new Error(
-        'the server asked for password settings that Tallybound does not allow. Possibly, a person tampered with the server'
-      );
+      throw new Fault('bad_kdf');
     }
     const [authKey, passwordKey] = wire.splitPassword(
       await stretch(
@@ -1045,7 +1044,7 @@ export abstract class EngineCore {
         wire.b64d(readers.str(me.private_bundle, 'private_bundle'))
       );
     } catch {
-      throw new Error("the master key does not open this account's keys");
+      throw new Fault('master_key_wrong');
     }
     const ok =
       wire.equal(
@@ -1060,10 +1059,7 @@ export abstract class EngineCore {
         exchangePk(b.notifySk),
         wire.b64d(readers.str(me.notify_pk, 'notify_pk'))
       );
-    if (!ok)
-      throw new Error(
-        "the account's public keys do not match its private keys"
-      );
+    if (!ok) throw new Fault('keys_mismatch');
     this.saveAccount({...a, ...keysOf(umk, b)});
     this.setStatus('ready');
   }
@@ -1087,7 +1083,7 @@ export abstract class EngineCore {
         wire.b64d(readers.str(me.umk_by_recovery, 'umk_by_recovery'))
       );
     } catch {
-      throw new Error('that recovery code is not correct');
+      throw new Fault('recovery_wrong');
     }
     this.unlock(umk, me);
     await this.syncAll(me);
@@ -1154,7 +1150,7 @@ export abstract class EngineCore {
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
     const row = this.db.selectObject('select pairing_id, secret from pairing');
-    if (!row) throw new Error('start again to approve this device');
+    if (!row) throw new Fault('approve_again');
     const p = {
       pairing_id: readers.str(row.pairing_id, 'pairing_id'),
       secret: readers.bytes(row.secret, 'secret'),
@@ -1168,7 +1164,7 @@ export abstract class EngineCore {
         wire.b64d(readers.str(r.mac, 'mac'))
       )
     )
-      throw new Error('the approval did not come from your other device');
+      throw new Fault('approval_not_yours');
     const umk = sodium.crypto_box_seal_open(
       sealed,
       exchangePk(a.device_exchange_sk),
@@ -1256,8 +1252,7 @@ export abstract class EngineCore {
         wire.equal(wire.pairingMac(secret, key), wire.b64d(p.mac))
       );
     });
-    if (!match)
-      throw new Error('no new device waits for approval with that code');
+    if (!match) throw new Fault('no_waiting_device');
     return {match, secret};
   }
 
@@ -1479,7 +1474,7 @@ export abstract class EngineCore {
         ? await this.checkPassword(password)
         : null;
     if (lost && !passwordKey && (await this.get('me')).has_password)
-      throw new Error('type your password to replace your keys');
+      throw new Fault('password_for_keys');
     // The device stays in the list, with Finish, until all the steps are done.
     // It gets its name while the server still lists it.
     // A retry keeps that name.
@@ -1691,7 +1686,7 @@ export abstract class EngineCore {
     const row = this.db.selectObject('select * from workspaces where id = ?', [
       wire.fromHex(hex),
     ]);
-    if (!row) throw new Error('no such workspace on this device');
+    if (!row) throw new Fault('no_workspace');
     const db = await this.storage.open(
       `ws-${hex}`,
       !!row.saved,
@@ -2996,7 +2991,7 @@ export abstract class EngineCore {
       if (this.failures.delete(hex)) this.emit({type: 'workspace', id: hex});
     } catch (e) {
       if (!(e instanceof ApiError && (e.code === 'offline' || e.endsSession))) {
-        this.failures.set(hex, e instanceof Error ? e.message : String(e));
+        this.failures.set(hex, keepFault(e));
         this.emit({type: 'workspace', id: hex});
       }
       throw e;
@@ -3275,15 +3270,11 @@ export abstract class EngineCore {
         )
           return;
         if (e instanceof MissingKey)
-          this.setWorkspaceStatus(
-            ws.hex,
-            'unverifiable',
-            `${e.message}: possibly, the server does not send it`
-          );
+          this.setWorkspaceStatus(ws.hex, 'unverifiable', keepFault(e));
         else if (e instanceof UpdateApp)
-          this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
+          this.setWorkspaceStatus(ws.hex, 'update_app', keepFault(e));
         else if (e instanceof StopApplying)
-          this.setWorkspaceStatus(ws.hex, 'unverifiable', e.message);
+          this.setWorkspaceStatus(ws.hex, 'unverifiable', keepFault(e));
         else throw e;
         if (applied) this.emit({type: 'workspace', id: ws.hex});
         return;
@@ -3387,7 +3378,11 @@ export abstract class EngineCore {
           const bad = items[e.data.index];
           const reason = readers.optStr(e.data.reason, 'reason');
           if (reason === 'rules_too_old')
-            return this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
+            return this.setWorkspaceStatus(
+              ws.hex,
+              'update_app',
+              keepFault(new Fault('rules_too_old'))
+            );
           if (!pulled && reason !== undefined && AFTER_PULL.includes(reason)) {
             pulled = true;
             // A key rotation or the changes of a different device got to the
@@ -3582,7 +3577,7 @@ export abstract class EngineCore {
   protected async ws(hex: string): Promise<Workspace> {
     const ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== 'ok')
-      throw new Error('you cannot change this workspace now');
+      throw new Fault('cannot_change_workspace');
     return ws;
   }
 
@@ -3786,17 +3781,10 @@ export abstract class EngineCore {
       );
     } catch (err) {
       if (err instanceof rules.OtherWorkspace)
-        throw new Error(
-          'this is not the workspace that the invite link was for',
-          {cause: err}
-        );
-      throw new Error(
-        'cannot verify this workspace. Possibly, a person tampered with the server',
-        {cause: err}
-      );
+        throw new Fault('invite_other_workspace', {}, {cause: err});
+      throw new Fault('workspace_unverifiable', {}, {cause: err});
     }
-    if (!state.createHash)
-      throw new Error('this is not the workspace that the invite link was for');
+    if (!state.createHash) throw new Fault('invite_other_workspace');
     const invite = state.invites.get(wire.hex(l.inviteId));
     if (!invite || invite.used)
       throw new Refused('this invite was used or canceled', 'invite_unusable');

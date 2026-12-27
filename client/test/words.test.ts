@@ -603,6 +603,48 @@ test(
   }
 );
 
+test(
+  'each code of a fault of the engine has words (review C.3.6)',
+  NODE_ONLY,
+  async () => {
+    const {readFileSync, readdirSync} = await import('node:fs');
+    const dir = new URL('../src/', import.meta.url);
+    const files = [
+      ...readdirSync(dir).filter(f => f.endsWith('.ts')),
+      ...readdirSync(new URL('engine/', dir)).map(f => `engine/${f}`),
+    ];
+    const made =
+      /new (?:snap\.)?(?:Fault|NotUsed|ForeignFile|Unverifiable|UpdateApp|MissingKey|NotSealedToYou|NewerRules|StopApplying)\(\s*'([a-z_]+)'/g;
+    const alternative = /\?\s*'([a-z_]+)'\s*:\s*'([a-z_]+)'/g;
+    let found = 0;
+    for (const f of files) {
+      const source = readFileSync(new URL(f, dir), 'utf8');
+      for (const m of source.matchAll(made)) {
+        found++;
+        assert.ok(Object.hasOwn(w.FAULTS, m[1]), `${f}: ${m[1]} has no words`);
+      }
+      if (source.includes('new Unverifiable('))
+        for (const m of source.matchAll(alternative))
+          if (m[1].endsWith('_workspace'))
+            for (const c of [m[1], m[2]])
+              assert.ok(Object.hasOwn(w.FAULTS, c), c);
+    }
+    assert.ok(found > 80, `found ${found}`);
+  }
+);
+
+test('kept text shows the words of its fault, and older text as it is', () => {
+  assert.equal(
+    w.keptWords(JSON.stringify({code: 'no_key', data: {epoch: 3}})),
+    'no key for epoch 3'
+  );
+  assert.equal(w.keptWords('an older reason'), 'an older reason');
+  assert.equal(
+    w.sentence({code: 'log_skips', data: {from: 10, to: 1200}}),
+    'The log skips from 10 to 1,200.'
+  );
+});
+
 test("the server's log or file as the cause: no member is named (review A.2, A.3, 10a)", () => {
   assert.equal(
     w.snapshotLine({

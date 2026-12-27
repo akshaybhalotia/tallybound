@@ -3,6 +3,7 @@
 // leading tab. The screens use `tallybound`.
 
 import type {Engine, EngineEvent, Status} from './engine.ts';
+import type {FaultData} from './faults.ts';
 
 /** The public methods of the engine, by name: what a page can call. */
 type Methods = {
@@ -33,7 +34,7 @@ export type Result<K extends keyof Calls> = Calls[K]['result'];
 type WorkerMessage = {
   id?: string;
   result?: unknown;
-  error?: {message: string; code?: string};
+  error?: {message: string; code?: string; data?: FaultData};
   event?: EngineEvent;
 };
 
@@ -53,15 +54,18 @@ const listeners = new Set<(e: EngineEvent) => void>();
 /** An error from the engine, with its error code if it has one. */
 export class EngineError extends Error {
   code?: string;
+  data?: FaultData;
   /**
    * Make the error.
    *
    * @param message - The error message.
    * @param code - The error code, if there is one.
+   * @param data - The values for the words of the code, if there are some.
    */
-  constructor(message: string, code?: string) {
+  constructor(message: string, code?: string, data?: FaultData) {
     super(message);
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -79,7 +83,9 @@ function start(): Worker {
     if (!c) return;
     waiting.delete(data.id);
     if (data.error)
-      c.reject(new EngineError(data.error.message, data.error.code));
+      c.reject(
+        new EngineError(data.error.message, data.error.code, data.error.data)
+      );
     else c.resolve(data.result);
   });
   return w;
