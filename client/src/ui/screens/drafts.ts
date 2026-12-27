@@ -34,7 +34,7 @@ import {
   currencySymbol,
 } from '../../money.ts';
 import {NAME_MAX, NOTE_MAX, SHARES} from '../../content.ts';
-import {monthEnd} from '../../months.ts';
+import {addMonths, monthEnd, monthIndex} from '../../months.ts';
 import {may, meHex} from './entries.ts';
 import * as readers from '../../check.ts';
 
@@ -1174,8 +1174,8 @@ function resumeSheet(app: App, d: Draft, h: DHead): void {
     void resume();
     return;
   }
-  const n = monthsBetween(from, d.name);
-  const later = monthEnd(addMonthsYm(by.slice(0, 7), n));
+  const n = monthIndex(d.name) - monthIndex(from);
+  const later = monthEnd(addMonths(by.slice(0, 7), n));
   app.openSheet(
     () => html`<h2 class="title small">Resume ${h.name}</h2>
     <p>Paused since ${monthWord(from)}: ${n} ${n === 1 ? 'month' : 'months'}.</p>
@@ -1219,24 +1219,3 @@ function closeSheet(app: App, d: Draft, h: DHead): void {
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`
   );
 }
-
-/**
- * Count the months from one month to a different month.
- *
- * @param a - The first month, as `YYYY-MM`, or a day in it.
- * @param b - The last month, as `YYYY-MM`, or a day in it.
- * @returns The number of months from `a` to `b`.
- */
-const monthsBetween = (a: string, b: string) =>
-  (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
-/**
- * Add a number of months to a month.
- *
- * @param ym - The month, as `YYYY-MM`.
- * @param n - The number of months.
- * @returns The new month, as `YYYY-MM`.
- */
-const addMonthsYm = (ym: string, n: number) => {
-  const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
-};
