@@ -72,3 +72,17 @@ def drop_alerts(change_ids) -> None:
     Reminder.objects.filter(
         change_id__in=list(change_ids), sent_at__isnull=True
     ).delete()
+
+
+def remove_queued(queued) -> int:
+    """Remove queued changes, with the notifications that wait for them.
+
+    No person gets a notification about an entry that the server will not
+    make (review A.24). The three places that remove queued changes use this.
+
+    :param queued: The queued changes, as a query set.
+    :returns: The number of queued changes that were removed.
+    """
+    drop_alerts(queued.values_list("change_id", flat=True))
+    n, _ = queued.delete()
+    return n

@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from accounts.models import Device, User
 from push import alerts
-from push.models import drop_alerts
+from push.models import remove_queued
 from tallybound import live, wire
 from tallybound.http import ApiError, field
 
@@ -322,11 +322,11 @@ def _side_effects(
             # protocol.md: the server removes the recurring entries in the
             # queue that a revoked device wrote. The device of a different
             # earner puts them in the queue again.
-            gone = QueuedChange.objects.filter(
-                workspace=workspace, device_id=device_id, author=signer
+            remove_queued(
+                QueuedChange.objects.filter(
+                    workspace=workspace, device_id=device_id, author=signer
+                )
             )
-            drop_alerts(gone.values_list("change_id", flat=True))
-            gone.delete()
             # Sign out the device, as ``POST devices/<id>/revoke`` does. That
             # request possibly did not get to the server. The user gets one
             # notification, from the first of the two.
