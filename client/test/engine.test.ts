@@ -4428,6 +4428,9 @@ test(
               ),
           }
         : undefined;
+    // The top-ups skip while nothing that they read changed, for up to an hour
+    // (review C.4.2). Thus forget that they ran.
+    e['toppedUp'].clear();
     await e.syncAll();
     earner.device.rewrite = null;
     const again = await queued();
@@ -6721,6 +6724,8 @@ test(
       sql: 'update workspaces set checked_at = ? where id = ?',
       bind: [Date.now() - 31 * 86_400_000, wire.fromHex(ws)],
     });
+    // The check waits for a time with no save (review C.4.3).
+    e['checkIdleMs'] = 0;
     await a.device.engine.syncAll();
     await e['snapshotting'];
     assert.equal(
