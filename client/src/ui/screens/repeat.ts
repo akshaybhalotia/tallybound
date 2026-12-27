@@ -6,7 +6,14 @@ import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
-import {call, error, loadOnce, screenState, sentence} from '../util.ts';
+import {
+  call,
+  changedFields,
+  error,
+  loadOnce,
+  screenState,
+  sentence,
+} from '../util.ts';
 import {isoDay} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {lastDayOk, localDay} from '../../months.ts';
@@ -179,6 +186,45 @@ export function repeatRows(
       <p class="help">${howOften({every: +r.every || 1, unit: r.unit, last_day: r.lastDay && monthEnd, start: date})}, from ${isoDay(date)}${late && !(r.lastDay && monthEnd) ? `. In shorter months, on their last day` : ''}.
         ${r.ask ? 'Each waits at the top of the Log for a yes.' : 'Each posts by itself on its day.'}</p>`
     }`;
+}
+
+/**
+ * Save an entry from a sheet, in one of its four ways (review C.1.3).
+ *
+ * A change sends only the fields that changed, and nothing if none changed.
+ * A waiting entry is confirmed with the fields. With "Repeats" on, the entry
+ * starts a new rule. Otherwise the entry is added.
+ *
+ * @param app - The app.
+ * @param type - The type of the entry, for example "spend" or "emi".
+ * @param fields - The fields of the entry.
+ * @param how - The entry to change, with its ID and its fields; or the ID of
+ *   the waiting entry to confirm; or the values of the "Repeats" rows.
+ * @param how.edit - The entry to change.
+ * @param how.edit.id - The ID of the entry, as hex.
+ * @param how.edit.was - The fields of the entry before the change.
+ * @param how.confirm - The ID of the waiting entry to confirm.
+ * @param how.repeat - The values of the "Repeats" rows.
+ * @throws Error if the engine gives an error, or as `saveRepeating` tells.
+ */
+export async function saveEntry(
+  app: App,
+  type: string,
+  fields: wire.Fields,
+  how: {
+    edit?: {id: string; was: Readonly<Record<string, unknown>>};
+    confirm?: string;
+    repeat?: Repeat;
+  }
+): Promise<void> {
+  if (how.edit) {
+    const changed = changedFields(fields, how.edit.was);
+    if (Object.keys(changed).length)
+      await call('editEntry', app.current, type, how.edit.id, changed);
+  } else if (how.confirm)
+    await call('confirmDue', app.current, how.confirm, fields);
+  else if (how.repeat?.on) await saveRepeating(app, type, fields, how.repeat);
+  else await call('addEntry', app.current, type, fields);
 }
 
 /**

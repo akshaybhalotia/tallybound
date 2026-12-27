@@ -29,7 +29,7 @@ import {allows} from '../../rules.ts';
 import {emiSheet} from './emis.ts';
 import {debtSheet} from './debts.ts';
 import {historyLink} from './history.ts';
-import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
+import {newRepeat, repeatRows, saveEntry} from './repeat.ts';
 import {tagField, tagsToSave, usedTags} from '../tags.ts';
 import * as readers from '../../check.ts';
 
@@ -562,14 +562,11 @@ export async function entrySheet(
       Object.assign(fields, tagsToSave(v, e && {tags: e.tags}));
       if (note || e?.note) fields.note = note;
       if (transfer && v.head && v.head !== e?.head) fields.head = v.head;
-      if (e) {
-        const changed = changedFields(fields, e);
-        if (Object.keys(changed).length)
-          await call('editEntry', app.current, type, e.id, changed);
-      } else if (confirm)
-        await call('confirmDue', app.current, confirm.id, fields);
-      else if (rep.on) await saveRepeating(app, type, fields, rep);
-      else await call('addEntry', app.current, type, fields);
+      await saveEntry(app, type, fields, {
+        edit: e && {id: e.id, was: e},
+        confirm: confirm?.id,
+        repeat: rep,
+      });
       app.closeSheet();
     });
   };
