@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **A new headline on the landing page:** "Your household money diary that's bound to balance". The text below it, the button at the end ("Start your tally") and the description of the installed app are new too.
   - **The landing page links to the user guide** ("How to use Tallybound"). It also tells that on an iPhone, alerts come to the app on the Home Screen.
   - **The logo is the loader:** while the app starts, the logo draws itself in the center of the screen. While a step waits, the tally on the seal counts. When a saved copy downloads or an import saves, the cover fills with the accent. When the app locks, the seal stamps. With less motion, the logo stays still.
   - **The name has a capital T in more places:** the landing page, the command palette, the debts, the invite, the settings, the notices and the user guide. Before, some of these said "tallybound".

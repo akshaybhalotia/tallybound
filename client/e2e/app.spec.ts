@@ -110,7 +110,7 @@ test("the landing page: what it does, why it's safe, and the way in", async ({
   const page = await (await profile()).newPage();
   await page.goto('/');
   await expect(page.getByRole('heading', {level: 1})).toHaveText(
-    'A money diary for your household'
+    "Your household money diary that's bound to balance"
   );
   await expect(
     page
@@ -127,7 +127,7 @@ test("the landing page: what it does, why it's safe, and the way in", async ({
     1
   );
   await expect(
-    page.getByRole('link', {name: 'Start your money diary'})
+    page.getByRole('link', {name: 'Start your tally'})
   ).toHaveAttribute('href', '/signup');
   await expect(
     page.getByRole('link', {name: 'How to use Tallybound'})
