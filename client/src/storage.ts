@@ -536,4 +536,10 @@ export const WORKSPACE_SCHEMA = [
   // log with the log that this device checked (review A.2). Changes from
   // before this step have none.
   `alter table changes add column entry_hash blob;`,
+  // An accepted change that has no effect: a create after the first create
+  // of an entity (review C.1.10). Before, three readers found these again.
+  `alter table changes add column ignored integer not null default 0;
+   update changes set ignored = 1 where action = 'create' and verdict = 'accept' and exists (
+     select 1 from changes c where c.entity_type = changes.entity_type and c.entity_id = changes.entity_id
+       and c.action = 'create' and c.verdict = 'accept' and c.seq < changes.seq);`,
 ];

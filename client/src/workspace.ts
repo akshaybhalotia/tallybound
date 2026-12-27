@@ -331,16 +331,16 @@ export class Workspace {
     // There are not many control entries. Thus the code applies them again to
     // make the state again. The code checked all of them when it first applied
     // them.
-    for (const r of db.selectObjects(
-      'select seq, body, signature from control order by seq'
-    )) {
-      this.state = rules.applyControl(
-        this.state,
-        readers.bytes(r.body),
-        readers.bytes(r.signature),
-        readers.num(r.seq)
-      );
-    }
+    this.state = rules.replayControl(
+      db
+        .selectObjects('select seq, body, signature from control order by seq')
+        .map(r => ({
+          seq: readers.num(r.seq),
+          body: readers.bytes(r.body),
+          signature: readers.bytes(r.signature),
+        })),
+      {workspaceId: id}
+    );
     // A stored key must agree with its commitment, at each open (review A.1).
     // A key that does not is removed, and the server's sealed copy replaces it.
     for (const r of db.selectObjects('select epoch, key from keys')) {
@@ -704,9 +704,9 @@ export class Workspace {
   /**
    * Get the accepted changes to an entity that took effect, up to `seq`.
    *
-   * The log accepts a `create` after the first `create`, but the code ignores
-   * it. This is also true after a member deletes the entity. `apply()` does the
-   * same.
+   * The log accepts a `create` after the first `create`, but it has no effect.
+   * `apply()` marks it `ignored` (review C.1.10). This is also true after a
+   * member deletes the entity.
    *
    * @param type - The type of the entity.
    * @param id - The ID of the entity.
@@ -727,10 +727,9 @@ export class Workspace {
   }> {
     const out = [];
     for (const c of this.db.selectObjects(
-      "select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq",
+      "select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and ignored = 0 and seq <= ? order by seq",
       [type, id, seq]
     )) {
-      if (c.action === 'create' && out.length) continue;
       out.push({
         seq: readers.num(c.seq),
         action: readers.str(c.action),
@@ -745,8 +744,8 @@ export class Workspace {
   /**
    * Get all the accepted changes that took effect, the oldest first.
    *
-   * The list does not include a `create` after the first `create` of an
-   * entity, as in `applied()`. The history, each export and the copy for the
+   * The list does not include an `ignored` change (a `create` after the
+   * first `create` of an entity), as in `applied()`. The history, each export and the copy for the
    * console read this list (review A.9).
    *
    * @returns The changes.
@@ -761,10 +760,9 @@ export class Workspace {
     payload: Bytes | null;
     client_time: number;
   }> {
-    const made = new Set<string>();
     const out = [];
     for (const c of this.db.selectObjects(
-      "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq"
+      "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and ignored = 0 and entity_type is not null order by seq"
     )) {
       const row = {
         seq: readers.num(c.seq, 'seq'),
@@ -775,9 +773,6 @@ export class Workspace {
         payload: readers.nullable(readers.bytes)(c.payload, 'payload'),
         client_time: readers.num(c.client_time, 'client_time'),
       };
-      const k = `${row.entity_type}:${wire.hex(row.entity_id)}`;
-      if (row.action === 'create' && made.has(k)) continue;
-      made.add(k);
       out.push(row);
     }
     return out;
@@ -839,7 +834,7 @@ export class Workspace {
     return (
       readers.optStr(
         this.db.selectValue(
-          "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1",
+          "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' and ignored = 0 order by seq desc limit 1",
           [type, id, author]
         )
       ) ?? null
@@ -943,26 +938,25 @@ export class Workspace {
     const signature = wire.b64d(e.signature);
     let next: rules.State;
     try {
-      next = rules.applyControl(this.state, body, signature, e.seq);
+      next = rules.replayControl(
+        [{seq: e.seq, body, signature}],
+        {workspaceId: this.id, createHash: this.expectedCreateHash},
+        this.state
+      );
     } catch (err) {
       if (err instanceof rules.Invalid)
         throw new Unverifiable(
           `control entry ${e.seq} is invalid (${err.code})`
         );
+      if (err instanceof rules.OtherWorkspace)
+        throw new Unverifiable(
+          err.which === 'create'
+            ? 'this is not the workspace that the invite link was for'
+            : 'this log belongs to another workspace'
+        );
       throw err;
     }
     const fields = wire.decode(body);
-    if (
-      fields.type === 'create' &&
-      this.expectedCreateHash &&
-      !wire.equal(next.createHash!, this.expectedCreateHash)
-    ) {
-      throw new Unverifiable(
-        'this is not the workspace that the invite link was for'
-      );
-    }
-    if (fields.type === 'create' && !wire.equal(next.workspaceId, this.id))
-      throw new Unverifiable('this log belongs to another workspace');
     this.db.exec({
       sql: 'insert into control values (?, ?, ?)',
       bind: [e.seq, body, signature],
@@ -1013,6 +1007,8 @@ export class Workspace {
      * @param payload - The decrypted payload, if there is one.
      * @param serverFault - True if the server should not have stored the
      * change.
+     * @param ignored - True for an accepted change that has no effect (a
+     * later `create`).
      * @returns The verdict and its data.
      * @throws Malformed if a field has an incorrect type.
      */
@@ -1020,11 +1016,12 @@ export class Workspace {
       code: string,
       env?: wire.Fields,
       payload?: Bytes,
-      serverFault = false
+      serverFault = false,
+      ignored = false
     ) => {
       this.db.exec({
         sql: `insert into changes (seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch,
-              client_time, verdict, server_fault, entry_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              client_time, verdict, server_fault, entry_hash, ignored) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
           e.seq,
           readers.optBytes(env?.change_id) ?? null,
@@ -1040,6 +1037,7 @@ export class Workspace {
           code,
           serverFault ? 1 : 0,
           entryHash,
+          ignored ? 1 : 0,
         ],
       });
       return {code, env, payload, serverFault};
@@ -1121,7 +1119,7 @@ export class Workspace {
     if (env.action === 'create') {
       // The entity exists already. This is a duplicate (a recurring occurrence,
       // or a mirror), and the code ignores it.
-      if (existing.exists) return record('accept', env, plain);
+      if (existing.exists) return record('accept', env, plain, false, true);
       this.db.exec({
         sql: 'insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)',
         bind: [type, entityId, e.seq],

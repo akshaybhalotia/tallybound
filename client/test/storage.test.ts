@@ -45,19 +45,33 @@ test("history: a create after an entity's first is ignored, even once it's delet
    * @param seq - The seq of the change, also used as its time.
    * @param action - The action of the change.
    * @param fields - The fields of the change.
+   * @param ignored - 1 if apply() marks it ignored (a later create).
    * @returns The database.
    */
-  const change = (seq: number, action: string, fields: wire.Fields) =>
+  const change = (
+    seq: number,
+    action: string,
+    fields: wire.Fields,
+    ignored = 0
+  ) =>
     db.exec({
       // An accepted change always has its author and its time (the Log checks
       // both).
-      sql: "insert into changes (seq, entity_type, entity_id, action, payload, author, client_time, verdict) values (?, 'moved', ?, ?, ?, ?, ?, 'accept')",
-      bind: [seq, id, action, wire.encode(fields), new Uint8Array(16), seq],
+      sql: "insert into changes (seq, entity_type, entity_id, action, payload, author, client_time, verdict, ignored) values (?, 'moved', ?, ?, ?, ?, ?, 'accept', ?)",
+      bind: [
+        seq,
+        id,
+        action,
+        wire.encode(fields),
+        new Uint8Array(16),
+        seq,
+        ignored,
+      ],
     });
   change(1, 'create', {amount: 5});
   change(2, 'delete', {});
   // A device that is out of date writes the same copy again.
-  change(3, 'create', {amount: 7});
+  change(3, 'create', {amount: 7}, 1);
   assert.deepEqual(ws.fieldsAt('moved', id, 3), {
     fields: {amount: 5},
     live: false,
@@ -243,5 +257,28 @@ test('a file from an older schema gets the later steps, as a copy on this device
   assert.throws(
     () => storage.adopt(bytes, WORKSPACE_SCHEMA, {}, SNAPSHOT_AFTER),
     ForeignFile
+  );
+});
+
+test('the schema step for ignored marks each later create of an entity', async () => {
+  const db = (await openStorage(false)).scratch(WORKSPACE_SCHEMA.slice(0, -1));
+  const id = new Uint8Array(16).fill(2);
+  for (const [seq, action] of [
+    [1, 'create'],
+    [2, 'update'],
+    [3, 'create'],
+  ] as const)
+    db.exec({
+      sql: "insert into changes (seq, entity_type, entity_id, action, author, client_time, verdict) values (?, 'spend', ?, ?, ?, ?, 'accept')",
+      bind: [seq, id, action, new Uint8Array(16), seq],
+    });
+  db.exec(WORKSPACE_SCHEMA.at(-1)!);
+  assert.deepEqual(
+    db.selectArrays('select seq, ignored from changes order by seq'),
+    [
+      [1, 0],
+      [2, 0],
+      [3, 1],
+    ]
   );
 });

@@ -197,23 +197,25 @@ export function controlStates(
   createHash: Bytes | null,
   seq: number
 ): {at: rules.State; now: rules.State} {
-  let state = rules.emptyState();
-  let at: rules.State | null = null;
-  for (const e of entries) {
-    if (e.seq > seq && !at) at = state;
-    try {
-      state = rules.applyControl(state, e.body, e.signature, e.seq);
-    } catch (err) {
-      if (err instanceof rules.Invalid)
-        throw new NotUsed(`control entry ${e.seq} is invalid (${err.code})`);
-      throw err;
-    }
-    if (
-      e === entries[0] &&
-      (!wire.equal(state.workspaceId, wsId) ||
-        (createHash && !wire.equal(state.createHash!, createHash)))
-    )
+  let at = null as rules.State | null;
+  let state: rules.State;
+  try {
+    state = rules.replayControl(
+      entries,
+      {workspaceId: wsId, createHash},
+      undefined,
+      (e, before) => {
+        if (e.seq > seq && !at) at = before;
+      }
+    );
+  } catch (err) {
+    if (err instanceof rules.Invalid)
+      throw new NotUsed(
+        `control entry ${err.seq ?? '?'} is invalid (${err.code})`
+      );
+    if (err instanceof rules.OtherWorkspace)
       throw new NotUsed('the control entries belong to another workspace');
+    throw err;
   }
   return {at: at ?? state, now: state};
 }

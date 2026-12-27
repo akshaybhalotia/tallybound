@@ -4816,6 +4816,49 @@ export class Engine {
   }
 
   /**
+   * Get one page of the log of a workspace.
+   *
+   * @param ws - The workspace.
+   * @param after - The last `seq` that the device has.
+   * @param kind - `control` for only the control entries.
+   * @returns The page.
+   * @throws Malformed if the page has an incorrect type.
+   */
+  private async logPage(
+    ws: Workspace,
+    after: number,
+    kind?: 'control'
+  ): Promise<ReturnType<typeof readLogPage>> {
+    const only = kind ? `kind=${kind}&` : '';
+    return readLogPage(
+      await this.get(`workspaces/${uuid(ws.id)}/log?${only}after=${after}`)
+    );
+  }
+
+  /**
+   * Get the pages of the log of a workspace, one after the other (review
+   * C.2.11).
+   *
+   * It stops after a page with no entries, or the last page.
+   *
+   * @param ws - The workspace.
+   * @param after - Gives the last `seq` that the caller has, before each page.
+   * @param kind - `control` for only the control entries.
+   * @yields Each page.
+   */
+  private async *logPages(
+    ws: Workspace,
+    after: () => number,
+    kind?: 'control'
+  ): AsyncGenerator<ReturnType<typeof readLogPage>> {
+    for (;;) {
+      const page = await this.logPage(ws, after(), kind);
+      yield page;
+      if (!page.entries.length || !page.more) return;
+    }
+  }
+
+  /**
    * Read the new log entries of a workspace from the server, and apply them.
    *
    * @param ws - The workspace.
@@ -4839,12 +4882,9 @@ export class Engine {
     // The screen reloads one time for each pull, not for each page
     // (review C.4.3).
     let applied = false;
-    for (;;) {
-      // The keys of the caller come with each page. They are read after its
-      // entries. Thus, a missing key is withheld, not late.
-      const page = readLogPage(
-        await this.get(`workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`)
-      );
+    // The keys of the caller come with each page. They are read after its
+    // entries. Thus, a missing key is withheld, not late.
+    for await (const page of this.logPages(ws, () => ws.appliedSeq)) {
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
@@ -4910,7 +4950,6 @@ export class Engine {
         return;
       }
       applied = true;
-      if (!page.more) break;
     }
     if (applied) this.emit({type: 'workspace', id: ws.hex});
     if (notified == null)
@@ -5480,12 +5519,8 @@ export class Engine {
   }> {
     const control: Array<{seq: number; body: Bytes; signature: Bytes}> = [];
     let keys: Array<{epoch: number; sealed: string}> = [];
-    for (let after = 0; ;) {
-      const page = readLogPage(
-        await this.get(
-          `workspaces/${uuid(ws.id)}/log?kind=control&after=${after}`
-        )
-      );
+    let after = 0;
+    for await (const page of this.logPages(ws, () => after, 'control')) {
       keys = page.keys;
       for (const e of page.entries) {
         if (e.kind !== 'control' || e.seq <= after)
@@ -5499,7 +5534,6 @@ export class Engine {
         });
         after = e.seq;
       }
-      if (!page.more || !page.entries.length) break;
     }
     return {
       control,
@@ -5867,9 +5901,7 @@ export class Engine {
         let entries = keptAfter(log, after, until());
         if (entries.length) copy.offerKeys(log.keys);
         else {
-          const page = readLogPage(
-            await this.get(`workspaces/${uuid(ws.id)}/log?after=${after}`)
-          );
+          const page = await this.logPage(ws, after);
           log.keys.push(...page.keys);
           if (page.entries[0]?.seq === (log.entries.at(-1)?.seq ?? 0) + 1)
             log.entries.push(...page.entries);
@@ -9956,7 +9988,7 @@ export class Engine {
             countsIn(
               wire.hex(readers.bytes(e.fields.head)),
               readers.str(e.fields.date)
-            )
+            ).head
           )
         : undefined;
       return !!c && flowMonth(readers.str(e.fields.date), c.first, day) >= c.at;
@@ -12284,24 +12316,27 @@ export class Engine {
   }
 
   /**
-   * Make a function that tells which budget head an entry counts in.
+   * Make a function that tells which budget head an entry counts in, and in
+   * which month.
    *
    * An entry on a budget head counts in that budget head. From the month of
    * a stop, it counts in the budget head that took over. The function goes
-   * along a chain of stops (A into B, then B into C). This is the only place
-   * that calculates it (review A.5, A.11).
+   * along a chain of stops (A into B, then B into C). The month is in the
+   * months of the budget head of the entry (review A.5, A.11, C.2.12).
    *
    * @param ws - The workspace.
    * @param b - The budget.
    * @param day - The month's day.
    * @returns A function of the ID of a budget head and a date. It gives the
-   *   ID of the budget head that the entry counts in.
+   *   ID of the budget head that the entry counts in, and the start of its
+   *   month.
    */
   private countsIn(
     ws: Workspace,
     b: Budget,
     day: Day
-  ): (hid: string, date: string) => string {
+  ): (hid: string, date: string) => {head: string; at: string} {
+    const fromOf = this.headFrom(ws);
     /**
      * Get the first month of a budget head.
      *
@@ -12309,11 +12344,7 @@ export class Engine {
      * @returns The start of the first month.
      * @throws Malformed if a field has an incorrect type.
      */
-    const first = (hid: string) =>
-      monthStart(
-        readers.str(ws.entity('head', wire.fromHex(hid))?.fields.from),
-        day
-      );
+    const first = (hid: string) => monthStart(fromOf(hid), day);
     const takers = new Map(
       b.heads.flatMap(h =>
         h.stop && !h.stop.open && h.stop.into?.length
@@ -12331,13 +12362,14 @@ export class Engine {
       )
     );
     return (hid, date) => {
+      const at = flowMonth(date, first(hid), day);
       for (let hops = 0; hops < 50; hops++) {
         // A cycle cannot occur, but do not trust that.
         const t = takers.get(hid);
-        if (!t || flowMonth(date, t.first, day) < t.at) return hid;
+        if (!t || flowMonth(date, t.first, day) < t.at) return {head: hid, at};
         hid = t.to;
       }
-      return hid;
+      return {head: hid, at};
     };
   }
 
@@ -12366,7 +12398,6 @@ export class Engine {
     const out = new Map<string, {n: number; missing: number}>();
     const heads = new Map(b.heads.map(h => [readers.str(h.id), h]));
     const countsIn = this.countsIn(ws, b, day);
-    const fromOf = this.headFrom(ws);
     // All are in the main currency, thus there is nothing to calculate.
     if (!b.heads.some(h => h.currency !== main)) return out;
     for (const e of ws.liveEntries()) {
@@ -12374,15 +12405,10 @@ export class Engine {
       for (const [hb, n] of headEffects(e.type, e.fields)) {
         const h0 = wire.hex(hb);
         if (!heads.has(h0)) continue;
-        const hid = countsIn(h0, readers.str(e.fields.date));
+        const {head: hid, at} = countsIn(h0, readers.str(e.fields.date));
         const h = heads.get(hid);
         // Do this check before all lookups (review C.4.3).
         if (!h || h.currency === main) continue;
-        const at = flowMonth(
-          readers.str(e.fields.date),
-          monthStart(fromOf(h0), day),
-          day
-        );
         const acct = e.fields.account
           ? this.accountCurrency(ws, readers.bytes(e.fields.account))
           : undefined;
@@ -12779,18 +12805,18 @@ export class Engine {
         // budget head counts in the budget head that took over.
         // One map of first days, not two lookups for each entry (review
         // C.4.10).
-        const headFrom = x.head
-          ? fromOf(wire.hex(readers.bytes(x.head))) || undefined
-          : undefined;
+        const counted =
+          x.head && fromOf(wire.hex(readers.bytes(x.head)))
+            ? countsIn(wire.hex(readers.bytes(x.head)), readers.str(x.date))
+            : undefined;
         const month = monthName(
-          headFrom
-            ? flowMonth(readers.str(x.date), monthStart(headFrom, day), day)
-            : monthStart(readers.str(x.date), day),
+          counted?.at ?? monthStart(readers.str(x.date), day),
           day
         );
         if (!inRange.has(month)) continue;
         const head = x.head
-          ? countsIn(wire.hex(readers.bytes(x.head)), readers.str(x.date))
+          ? (counted?.head ??
+            countsIn(wire.hex(readers.bytes(x.head)), readers.str(x.date)).head)
           : undefined;
         const accounts = (
           e.type === 'transfer' ? [x.from, x.to] : [x.account]
@@ -15643,7 +15669,7 @@ export class Engine {
         headEffects(e.type, e.fields)
           .filter(
             ([h]) =>
-              countsIn(wire.hex(h), readers.str(e.fields.date)) === headId
+              countsIn(wire.hex(h), readers.str(e.fields.date)).head === headId
           )
           .map(([h, n]) => {
             const was: {wasHead?: string | null} =
@@ -15777,20 +15803,8 @@ export class Engine {
     const made = new Map<string, {by: string; at: number}>();
     const gone = new Set<string>();
     const rows: LogRow[] = [];
-    const sentRows = ws.db
-      .selectObjects(
-        "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq"
-      )
-      .map(r => ({
-        seq: readers.num(r.seq, 'seq'),
-        author: readers.bytes(r.author, 'author'),
-        entity_type: readers.str(r.entity_type, 'entity_type'),
-        entity_id: readers.bytes(r.entity_id, 'entity_id'),
-        action: readers.str(r.action, 'action'),
-        payload: readers.nullable(readers.bytes)(r.payload, 'payload'),
-        client_time: readers.num(r.client_time, 'client_time'),
-        unsent: false,
-      }));
+    // The one reader of accepted changes (review C.2.6).
+    const sentRows = ws.history().map(r => ({...r, unsent: false}));
     // The changes that this device did not send yet come next, as if sent.
     // They show "Not sent yet" in place of who made them (build.md, Offline).
     // Get the author once, not for each row (review C.4.10).
@@ -15865,8 +15879,8 @@ export class Engine {
     for (const c of [...sentRows, ...unsentRows]) {
       const type = c.entity_type;
       const key = `${type}:${wire.hex(c.entity_id)}`;
-      // The server accepts a create for a record that exists, but the create
-      // has no effect.
+      // An unsent create for a record that exists has no effect. The sent
+      // ones are not in the history (review C.1.10).
       if (c.action === 'create' && now.has(key)) continue;
       const sent = c.payload ? wire.decode(c.payload) : {};
       const before = now.get(key) ?? {};
@@ -16528,28 +16542,29 @@ export class Engine {
       ).entries,
       readServerEntry
     );
-    let state = rules.emptyState();
-    for (const e of entries) {
-      try {
-        state = rules.applyControl(
-          state,
-          wire.b64d(e.body),
-          wire.b64d(e.signature),
-          e.seq
-        );
-      } catch {
+    let state: rules.State;
+    try {
+      state = rules.replayControl(
+        entries.map(e => ({
+          seq: e.seq,
+          body: wire.b64d(e.body),
+          signature: wire.b64d(e.signature),
+        })),
+        {workspaceId: l.workspaceId, createHash: l.createHash}
+      );
+    } catch (err) {
+      if (err instanceof rules.OtherWorkspace)
         throw new Error(
-          'cannot verify this workspace. Possibly, a person tampered with the server'
+          'this is not the workspace that the invite link was for',
+          {cause: err}
         );
-      }
+      throw new Error(
+        'cannot verify this workspace. Possibly, a person tampered with the server',
+        {cause: err}
+      );
     }
-    if (
-      !state.createHash ||
-      !wire.equal(state.createHash, l.createHash) ||
-      !wire.equal(state.workspaceId, l.workspaceId)
-    ) {
+    if (!state.createHash)
       throw new Error('this is not the workspace that the invite link was for');
-    }
     const invite = state.invites.get(wire.hex(l.inviteId));
     if (!invite || invite.used)
       throw new Refused('this invite was used or canceled', 'invite_unusable');
@@ -17092,7 +17107,7 @@ export const DIGESTED: Array<[string, string[], string]> = [
   ['control', [], 'seq'],
   [
     'changes',
-    'seq change_id author device_id entity_type entity_id action payload seen_seq epoch client_time verdict server_fault'.split(
+    'seq change_id author device_id entity_type entity_id action payload seen_seq epoch client_time verdict server_fault ignored'.split(
       ' '
     ),
     'seq',
