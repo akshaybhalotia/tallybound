@@ -2366,7 +2366,12 @@ This pull request does the engine items that part 3 held out. The screens' items
 **Held out, 2026-12-28 (part 4):**
 
 - **The month's day filed as `model` (C.1.8).** A kind of its own needs a schema step for the notifications that each device keeps. The words can stay as they are. The owner decides if the schema step is worth it.
-- **The screens' items:** the What-if "Now" in the screen (C.3.2), the percent parsing at four places (C.1.2), the date maths in `monthday.ts` and the Analytics pages (C.1.14), the entry sheet's save modes (C.1.3), the hand-written loads (C.1.6), the loan helpers (C.3), the danger sheets (C.1.21), the palette and Analytics tables (C.2.11) and the settings poll (C.1.21). These are in the pull request for the screens.
+- **The screens' items:** part 5 did the hand-written loads (C.1.6), the loan helpers (C.3), the palette and Analytics tables (C.2.11) and the settings poll (C.1.21). These items stay for a later pull request:
+  - the What-if "Now" in the screen (C.3.2).
+  - the percent parsing at four places (C.1.2).
+  - the date maths in `monthday.ts` and the Analytics pages (C.1.14).
+  - the save modes of the entry sheet (C.1.3).
+  - the danger sheets (C.1.21).
 - **`SAFE_AGAIN` is written by hand (carried).** As part 3 tells.
 
 ### Structure, part 5 (the fifth review's eighth pull request)
