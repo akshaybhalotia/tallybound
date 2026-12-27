@@ -490,6 +490,28 @@ export function fixedMonth(
 }
 
 /**
+ * Calculate what a head of a fixed kind gets in a month, with the plan of
+ * that month (review C.2.5).
+ *
+ * The plan's amount and years come first, then the head's.
+ *
+ * @param kind - The kind of the head.
+ * @param plan - The plan in force in the month, if there is one.
+ * @param plan.amount - The amount of the plan.
+ * @param plan.every - The number of years of the plan.
+ * @param head - The head.
+ * @param head.amount - The amount of the head.
+ * @param head.every - The number of years of the head.
+ * @returns The amount for the month, or null for other kinds.
+ */
+export const planMonth = (
+  kind: string,
+  plan: {amount?: number; every?: number} | undefined,
+  head: {amount?: number; every?: number}
+): number | null =>
+  fixedMonth(kind, plan?.amount ?? head.amount ?? 0, plan?.every || head.every);
+
+/**
  * Give the number of months that one amount of a head is for.
  *
  * @param kind - The kind of the head.
@@ -799,10 +821,7 @@ export function headMonths(
     // Your share of the heads of the household, as your device wrote it.
     else if (h.kind === HOME_KIND) m.given = shared;
     else if (plan?.paused) m.paused = true; // nothing new until it resumes (7a)
-    else if (h.kind !== 'target')
-      m.given =
-        fixedMonth(h.kind, plan?.amount ?? h.amount!, plan?.every || h.every) ??
-        0;
+    else if (h.kind !== 'target') m.given = planMonth(h.kind, plan, h) ?? 0;
     else if (stopped || waiting) m.state = stopped ? 'stopped' : 'waiting';
     else {
       /**
