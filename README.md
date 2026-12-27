@@ -266,7 +266,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 - **The user guide** is in `user-docs/`: an MDX file for each page, and `sidebar.json` for the sequence of the pages. Starlight builds it, from `docs-site/`. The server sends it at `/docs/`, in a sandbox. GitHub Pages has the guide of each version ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)). [docs/manual/docs-work.md](./docs/manual/docs-work.md) tells how to change it.
 - **The design system:** the colors and fonts are in `client/src/ui/tokens.css`, and the components are in `client/src/ui/base.css`. The illustrations and fonts are in `client/assets/`, with the icons (from Lucide, through npm). The gallery shows all of them. [`design.md`](./design.md) tells how to use them and how to add to them.
 - **`bin/e2e` pulls the Playwright image of Microsoft** the first time that it runs. This image is large (about 2 GB).
-- **The shared test vectors** in `spec/vectors/` are the contract between the server and the client. Generate them again only when the protocol changes. To do this, use `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
+- **The shared test vectors** in `spec/vectors/` are the contract between the server and the client. Generate them again only when the protocol changes. To do this, use `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`. The vectors of the content rules (`content-v1.json`) come from the unit tests of the app: generate them again with `bin/npm run vectors`, and only with a new content rules version.
 
 ### Run tests
 
