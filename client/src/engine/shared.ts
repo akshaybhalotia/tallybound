@@ -18,8 +18,12 @@ import {type PivotRow} from '../analytics.ts';
 import {PLAN_KEYS, samePlan} from '../models.ts';
 import * as readers from '../check.ts';
 import {
+  accountFields,
   type AccountFields,
+  entryFields,
   type EntryFields,
+  groupFields,
+  type GroupFields,
   headFields,
   type HeadFields,
 } from '../records.ts';
@@ -370,8 +374,8 @@ export interface LogRow {
   type: string;
   id?: string;
   action: string;
-  fields?: FieldsOut;
-  was?: FieldsOut;
+  fields?: FieldsOut & AnyFields;
+  was?: FieldsOut & AnyFields;
   changed?: string[];
   key?: string;
   unsent?: boolean;
@@ -381,7 +385,7 @@ export interface LogRow {
   parts?: Array<{id: string; paid_for: string; amount: number}>;
   total?: number;
   accountNames?: Array<string | null>;
-  now?: FieldsOut;
+  now?: FieldsOut & AnyFields;
   gone?: boolean;
   addedBy?: string | null;
   addedAt?: number | null;
@@ -407,7 +411,7 @@ export type RuleSummary = {
   amount: number | null;
   currency: string | null;
   minor: number | null;
-  entry: FieldsOut;
+  entry: EntryFieldsOut;
 };
 
 // An entry for the page: its fields (ids as hex), the person who made it,
@@ -1095,7 +1099,8 @@ export type SavedCopy = {
 };
 
 /** One item of the list that Engine.accounts gives. */
-export type AccountView = {id: string} & wire.Fields & AccountFields & {
+export type AccountView = {id: string} & wire.Fields &
+  AccountFields & {
     name: string;
     type: string;
     currency: string;
@@ -1206,7 +1211,7 @@ export type RepeatingView = {
     amount: number | null;
     currency: string | null;
     minor: number | null;
-    entry: FieldsOut;
+    entry: EntryFieldsOut;
   }>;
   may: boolean;
 };
@@ -1231,13 +1236,13 @@ export type RulePage = {
   amount: number | null;
   currency: string | null;
   minor: number | null;
-  entry: FieldsOut;
+  entry: EntryFieldsOut;
   deleted: boolean;
   coming: Array<{
     due: string;
     day: string;
     state: 'made' | 'waiting' | 'skipped' | 'next';
-    entry: FieldsOut;
+    entry: EntryFieldsOut;
     once: boolean;
   }>;
   made: Array<{
@@ -1257,7 +1262,7 @@ export type WaitingDue = {
   id: string;
   due: string;
   rule: RuleSummary;
-  entry: FieldsOut;
+  entry: EntryFieldsOut;
   may: boolean;
 };
 
@@ -2280,12 +2285,12 @@ export const headOut = (
   h: wire.Fields
 ): FieldsOut &
   HeadFields & {
-  shares?: Array<{member: string; part: number}>;
-  reshared?: Array<{
-    from: string;
-    shares: Array<{member: string; part: number}>;
-  }>;
-} =>
+    shares?: Array<{member: string; part: number}>;
+    reshared?: Array<{
+      from: string;
+      shares: Array<{member: string; part: number}>;
+    }>;
+  } =>
   merged(merged(idsOut(h), headFields(h)), {
     ...(h.shares ? {shares: sharesOut(wire.fieldsList(h.shares))} : {}),
     ...(h.reshared
@@ -2420,6 +2425,50 @@ const jsonOut = (v: wire.Value): Plain =>
  */
 export const fieldsJson = (x: wire.Fields): {[key: string]: Plain} =>
   Object.fromEntries(Object.entries(x).map(([k, v]) => [k, jsonOut(v)]));
+// The typed fields of each kind of record, for the rows of the Log (review
+// C.1.7). Each name has one kind in all the shapes.
+export type AnyFields = EntryFields & HeadFields & AccountFields & GroupFields;
+/** The fields of an entry for the page, with its typed fields. */
+export type EntryFieldsOut = FieldsOut & EntryFields;
+/**
+ * Read the typed fields of a record of a type.
+ *
+ * @param type - The type of the record.
+ * @param x - The fields, as the log has them.
+ * @returns The typed fields, or no fields for a type with no shape.
+ * @throws Malformed if a field has an incorrect type.
+ */
+const typedFor = (type: string, x: wire.Fields): AnyFields =>
+  ENTRY_TYPES.includes(type) || type === 'move'
+    ? entryFields(x)
+    : type === 'head'
+      ? headFields(x)
+      : type === 'account'
+        ? accountFields(x)
+        : type === 'group'
+          ? groupFields(x)
+          : {};
+/**
+ * Change fields of a record for the page: IDs as hex, and the typed fields.
+ *
+ * @param type - The type of the record.
+ * @param x - The fields.
+ * @returns The fields for the page.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const fieldsOut = (
+  type: string,
+  x: wire.Fields
+): FieldsOut & AnyFields => merged(idsOut(x), typedFor(type, x));
+/**
+ * Change the fields of an entry for the page: IDs as hex, and the typed fields.
+ *
+ * @param x - The fields.
+ * @returns The fields for the page.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const entryOut = (x: wire.Fields): EntryFieldsOut =>
+  merged(idsOut(x), entryFields(x));
 /**
  * Change fields for the page: the bytes at the top level as hex.
  *
@@ -2486,4 +2535,3 @@ export const shareKey = (head: Bytes, month: string): string =>
  */
 export const plansOut = (p: wire.Fields): wire.Fields =>
   p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p;
-

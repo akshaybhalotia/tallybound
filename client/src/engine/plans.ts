@@ -105,9 +105,10 @@ import {
   type Model,
 } from '../models.ts';
 import * as readers from '../check.ts';
-import {entryFields} from '../records.ts';
+import {entryFields, groupFields} from '../records.ts';
 import {
   entryRow,
+  fieldsOut,
   Refused,
   byDateDesc,
   chainOrder,
@@ -4184,7 +4185,7 @@ export abstract class EnginePlans extends EngineMoney {
     for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance;
     for (const x of Object.values(sums)) x.notYetGiven = x.inAccounts - x.heads;
     const groups = ws.entities('group').map(({id, fields}) =>
-      merged(merged({id: wire.hex(id)}, fields), {
+      merged(merged(merged({id: wire.hex(id)}, fields), groupFields(fields)), {
         name: readers.str(fields.name, 'name'),
         heads: heads.filter(h => h.group === wire.hex(id)),
       })
@@ -4935,7 +4936,9 @@ export abstract class EnginePlans extends EngineMoney {
       .flatMap(e =>
         effects(e.type, e.fields)
           .filter(([a]) => wire.equal(a, account))
-          .map(([, n]) => merged(entryRow(this.entryJson(ws, e.type, e.id)), {moved: n}))
+          .map(([, n]) =>
+            merged(entryRow(this.entryJson(ws, e.type, e.id)), {moved: n})
+          )
       )
       .toSorted(byDateDesc)
       .map(r => {
@@ -5315,8 +5318,8 @@ export abstract class EnginePlans extends EngineMoney {
           type,
           id: wire.hex(c.entity_id),
           action: c.action,
-          fields: idsOut(shown),
-          was: idsOut(was),
+          fields: fieldsOut(type, shown),
+          was: fieldsOut(type, was),
           changed: Object.keys(sent),
           key,
           unsent: c.unsent,
@@ -5446,7 +5449,7 @@ export abstract class EnginePlans extends EngineMoney {
     for (const r of rows) {
       if (!ENTRY_TYPES.includes(r.type) || r.key === undefined) continue;
       Object.assign(r, {
-        now: idsOut(now.get(r.key)!),
+        now: fieldsOut(r.type, now.get(r.key)!),
         gone: gone.has(r.key),
         addedBy: made.get(r.key)?.by ?? null,
         addedAt: made.get(r.key)?.at ?? null,

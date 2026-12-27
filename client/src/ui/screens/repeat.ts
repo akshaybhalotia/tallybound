@@ -439,11 +439,11 @@ const once = (
  */
 function onceSheet(app: App, r: RulePage, d: Coming): void {
   const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
-  const amount = readers.optNum(d.entry.amount, 'amount');
+  const amount = d.entry.amount;
   const v: {amount: string; date: string; note: string} = {
     amount: amount === undefined ? '' : typedAmount(amount, unit),
     date: d.day,
-    note: readers.optStr(d.entry.note, 'note') ?? '',
+    note: d.entry.note ?? '',
   };
   /**
    * Check the form, and keep the changes for this date only.

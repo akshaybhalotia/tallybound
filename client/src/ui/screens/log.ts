@@ -311,7 +311,7 @@ export function log(app: App): TemplateResult {
     [v.monthsFor, v.monthsDay] = [data, day];
     rowMonth = v.rowMonth = new Map(
       rows.map(r => {
-        const d = readers.optStr((r.now ?? r.fields)?.date);
+        const d = (r.now ?? r.fields)?.date;
         return [
           r,
           d && day !== null ? monthName(monthStart(d, day), day) : null,
@@ -433,7 +433,7 @@ export function log(app: App): TemplateResult {
                 const w = words.get(r)!;
                 return [
                   new Date(r.at).toISOString(),
-                  readers.optStr(r.fields?.date) ?? '',
+                  r.fields?.date ?? '',
                   w.title,
                   w.meta,
                   w.amount,
@@ -809,7 +809,7 @@ function describeEntry(
             ? `EMI, restored by ${by}`
             : `Changed by ${by}`;
     if (r.action === 'update' && was.amount !== undefined)
-      out.meta += `. Was ${money(readers.num(was.amount, 'amount'), loan)}`;
+      out.meta += `. Was ${money(was.amount, loan)}`;
     out.meta += `. ${paid ? 'From' : 'Into'} ${name(s('account'))}${paid ? `, on ${headName(s('head'))}` : ''}. Principal ${money(n('principal'), loan)}, interest ${money(n('amount') - n('principal'), loan)}`;
     out.meta += dated + restore;
     return out;
@@ -834,7 +834,7 @@ function describeEntry(
             ? `${kind}, restored by ${by}`
             : `Changed by ${by}`;
     if (r.action === 'update' && was.amount !== undefined)
-      out.meta += `. Was ${transfer ? '' : '+'}${money(readers.num(was.amount, 'amount'), from)}`;
+      out.meta += `. Was ${transfer ? '' : '+'}${money(was.amount, from)}`;
     // The money of a long-term budget head (version 10).
     if (transfer && f.head) out.meta += `. For ${headName(s('head'))}`;
     out.meta += dated + restore;
@@ -859,7 +859,7 @@ function describeEntry(
             ? `${kind}, restored by ${by}`
             : `Changed by ${by}`;
     if (r.action === 'update' && was.amount !== undefined)
-      out.meta += `. Was ${spend ? '' : '+'}${money(readers.num(was.amount, 'amount'), a)}`;
+      out.meta += `. Was ${spend ? '' : '+'}${money(was.amount, a)}`;
     out.meta += `. ${spend ? 'From' : 'Into'} ${name(s('account'))}${dated}${restore}`;
   } else if (r.type === 'move') {
     const [to, fromHead] = [s('to'), s('from')];
@@ -986,7 +986,7 @@ function describeEntry(
         ? `${By} let ${home} use it`
         : r.action === 'stop'
           ? `${By} stopped letting ${home} use it`
-          : `Renamed by ${by}. Was ${readers.optStr(was.name, 'name') ?? ''}`;
+          : `Renamed by ${by}. Was ${was.name ?? ''}`;
   } else if (r.type === 'moved') {
     // The copy of a household transfer for the owner. The device of the owner
     // writes it. Thus, the row tells who recorded the transfer in the
@@ -1015,7 +1015,7 @@ function describeEntry(
       was.name !== undefined &&
       changed.includes('name')
     )
-      out.meta = `${home} renamed by ${by}: was ${readers.str(was.name, 'name')}`;
+      out.meta = `${home} renamed by ${by}: was ${was.name}`;
     else if (changed.includes('currency'))
       out.meta = `Main currency set to ${currencyName(readers.str(f.currency, 'currency'), true)}, by ${by}`;
     else if (changed.includes('month_day'))
@@ -1110,7 +1110,7 @@ function searchWords(
 ): string[] {
   const f = r.fields ?? {};
   const headNames = headsOf(r).map(id => heads.get(id)?.name ?? '');
-  const amountTo = readers.optNum(f.amount_to, 'amount_to');
+  const amountTo = f.amount_to;
   const ids = accountsOf(r);
   return [
     w.title,

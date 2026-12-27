@@ -4,6 +4,7 @@
 // the ratio of Home, spends, refunds and moves.
 // Spends and refunds work offline. The other forms work only with a
 // connection.
+import type {EntryFields} from '../../records.ts';
 import {html, nothing, type TemplateResult} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import type {App} from '../app.ts';
@@ -149,8 +150,7 @@ export const ordinal = (n: number): string =>
  * @returns The class, or `g-neutral` if the group has no color.
  * @throws `Malformed` if the `colour` of the group is not text.
  */
-const gc = (g?: Readonly<Record<string, unknown>>) =>
-  `g-${readers.optStr(g?.colour, 'colour') ?? 'neutral'}`;
+const gc = (g?: {colour?: string}) => `g-${g?.colour ?? 'neutral'}`;
 /**
  * Find if the open workspace is a household.
  *
@@ -1932,7 +1932,7 @@ function groupPicker(
 }
 
 /** A group, as its sheet edits it. */
-type GroupIn = {id: string; name: string; colour?: unknown; heads: unknown[]};
+type GroupIn = {id: string; name: string; colour?: string; heads: unknown[]};
 /** A new group, with its values. */
 type NewGroup = {id: string; name: string; colour: string};
 
@@ -1949,7 +1949,7 @@ type NewGroup = {id: string; name: string; colour: string};
 function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
   const v = {
     name: g?.name ?? '',
-    colour: readers.optStr(g?.colour, 'colour') ?? 'neutral',
+    colour: g?.colour ?? 'neutral',
   };
   /**
    * Show the form.
@@ -2019,18 +2019,12 @@ function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
  * A spend or a refund to edit or confirm, as the screens give it. The code
  * reads its fields where it uses them.
  */
-export type SpendEntry = ByWhom & {
-  id?: string;
-  unsent?: boolean;
-  account?: unknown;
-  head?: unknown;
-  amount?: unknown;
-  amount_head?: unknown;
-  amount_main?: unknown;
-  date?: unknown;
-  note?: unknown;
-  tags?: unknown;
-};
+export type SpendEntry = ByWhom &
+  EntryFields & {
+    id?: string;
+    unsent?: boolean;
+    tags?: unknown;
+  };
 
 /**
  * An account that a spend can come from, or that a refund can go into. It is
@@ -2130,7 +2124,7 @@ export async function spendSheet(
         ];
   const presetAccount = preset?.account;
   const main = readers.optStr(app.workspace?.currency);
-  const typedMain = readers.optNum(e?.amount_main, 'amount_main');
+  const typedMain = e?.amount_main;
   const v = {
     ...(e
       ? {
@@ -2143,13 +2137,13 @@ export async function spendSheet(
           ),
           account: readers.str(e.account, 'account'),
           // An imported spend can have no head. Then "Save" asks for a head.
-          head: readers.optStr(e.head, 'head') ?? '',
+          head: e.head ?? '',
           date: readers.str(e.date, 'date'),
-          note: readers.optStr(e.note, 'note') ?? '',
+          note: e.note ?? '',
           amountHead: e.amount_head
             ? typedAmount(
-                readers.num(e.amount_head, 'amount_head'),
-                heads.get(readers.optStr(e.head, 'head') ?? '') ?? {
+                e.amount_head,
+                heads.get(e.head ?? '') ?? {
                   currency: 'XXX',
                   minor: 2,
                 }
@@ -2194,17 +2188,15 @@ export async function spendSheet(
   const p = preset?.entry;
   const pAccount = p && accounts.get(readers.str(p.account, 'account'));
   if (p && pAccount) {
-    const pHead = heads.get(readers.optStr(p.head, 'head') ?? '');
+    const pHead = heads.get(p.head ?? '');
     Object.assign(v, {
       amount: typedAmount(readers.num(p.amount, 'amount'), pAccount),
       account: readers.str(p.account, 'account'),
-      head: readers.optStr(p.head, 'head') ?? '',
+      head: p.head ?? '',
       date: readers.str(p.date, 'date'),
-      note: readers.optStr(p.note, 'note') ?? '',
+      note: p.note ?? '',
       amountHead:
-        p.amount_head && pHead
-          ? typedAmount(readers.num(p.amount_head, 'amount_head'), pHead)
-          : '',
+        p.amount_head && pHead ? typedAmount(p.amount_head, pHead) : '',
     });
   }
   const rep = newRepeat();
@@ -2437,16 +2429,12 @@ function pickHead(
  * A move between budget heads, to show. The code reads its fields where it
  * uses them.
  */
-export type MoveIn = ByWhom & {
-  id?: string;
-  from?: unknown;
-  to?: unknown;
-  fromName?: string | null;
-  toName?: string | null;
-  amount?: unknown;
-  date?: unknown;
-  note?: unknown;
-};
+export type MoveIn = ByWhom &
+  EntryFields & {
+    id?: string;
+    fromName?: string | null;
+    toName?: string | null;
+  };
 
 /**
  * Show a move, or the form that adds a move.
@@ -2465,10 +2453,7 @@ export async function moveSheet(
   if (!b) return;
   const heads = new Map(b.heads.map(h => [h.id, h]));
   if (m) {
-    const [from, to] = [
-      readers.optStr(m.from, 'from'),
-      readers.optStr(m.to, 'to'),
-    ];
+    const [from, to] = [m.from, m.to];
     moveView(
       app,
       {
@@ -2598,7 +2583,7 @@ export async function moveSheet(
  */
 function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
   const me = meHex(app);
-  const note = readers.optStr(m.note, 'note');
+  const note = m.note;
   /**
    * Show the move.
    *

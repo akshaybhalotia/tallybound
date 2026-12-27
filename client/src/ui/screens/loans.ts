@@ -2,6 +2,7 @@
 // the page of a loan with its burndown and numbers. It also holds the sheet
 // that changes the terms from an EMI. The math is in loan.ts.
 // From step 3, EMIs and part-payments change the amount that is left (4a).
+import type {AccountFields, EntryFields} from '../../records.ts';
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type * as wire from '../../wire.ts';
@@ -41,7 +42,9 @@ import * as readers from '../../check.ts';
  * The fields of an account, as the engine gives them. The code reads the terms
  * of a loan and the other fields where it uses them.
  */
-export type LoanFields = Readonly<Record<string, unknown>>;
+export type LoanFields = Readonly<Record<string, unknown>> &
+  AccountFields &
+  EntryFields;
 /** An account, with only the fields for the amount owed on it. */
 type Owed = {side?: string; opening: number};
 /** The account of a loan, as its page reads it. */
@@ -245,12 +248,10 @@ const money = (a: Priced, units: number) =>
  */
 export const loanOf = (a: LoanFields): Loan | null => {
   const terms = termsOf(a);
-  const first = readers.optStr(a.first_emi, 'first_emi');
+  const first = a.first_emi;
   return terms.length && first
     ? {
-        principal:
-          readers.optNum(a.emi_base, 'emi_base') ??
-          readers.num(a.principal, 'principal'),
+        principal: a.emi_base ?? readers.num(a.principal, 'principal'),
         first_emi: first,
         terms,
       }
@@ -358,7 +359,7 @@ export function unrecorded(
  * @throws `Malformed` if `lent_to` is not text.
  */
 export const loanLabel = (a: LoanFields & {type: string}): string => {
-  const lentTo = readers.optStr(a.lent_to, 'lent_to');
+  const lentTo = a.lent_to;
   return a.type === 'loan_given'
     ? lentTo
       ? `Loan given to ${lentTo}`
@@ -482,7 +483,7 @@ function facts(
     .map(e => ({date: dateOf(e), amount: owedSign(a) * -e.moved}))
     .filter(p => p.amount !== 0)
     .toSorted((x, y) => x.date.localeCompare(y.date));
-  const baseOn = readers.optStr(a.emi_base_on, 'emi_base_on');
+  const baseOn = a.emi_base_on;
   const p = baseOn
     ? fromBase(l, paid, baseOn, owedAt(a, entries, baseOn))
     : {
@@ -658,7 +659,7 @@ function burndown(
   const [X1, Y0, Y1] = [W - 10, 12, H - 28];
   // If the EMIs are on the amount that was left (12), the plan starts on the
   // day that the EMIs were added.
-  const start = readers.optStr(a.emi_base_on, 'emi_base_on') ?? planStart(f.l);
+  const start = a.emi_base_on ?? planStart(f.l);
   // The line has steps. It is flat between entries, and it goes down with each
   // EMI and part-payment.
   const real = [{d: a.opened, v: owedAt(a, entries, a.opened)}];
@@ -1191,7 +1192,7 @@ export function openingFor(
   a: LoanFields,
   principal: number,
   opened: string,
-  first: string = readers.optStr(a.first_emi, 'first_emi') ?? ''
+  first: string = a.first_emi ?? ''
 ): number {
   const had = termsOf(a);
   if (a.emi_base || !had.length) return principal;
@@ -1487,7 +1488,7 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
     : {
         ...loanDraft('loan_taken'),
         emis: true,
-        first_emi: readers.optStr(a.first_emi, 'first_emi') ?? today,
+        first_emi: a.first_emi ?? today,
         base: 'left',
         from: '',
         emiTouched: false,
