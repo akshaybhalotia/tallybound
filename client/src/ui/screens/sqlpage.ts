@@ -12,7 +12,7 @@
 // its SQL (11a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, screenState, sentence} from '../util.ts';
+import {call, error, sameJson, screenState, sentence} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
 import {since, wsName} from '../words.ts';
 import {localDay} from '../../months.ts';
@@ -683,9 +683,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
     ...(kept.values[v.name] ? {default: kept.values[v.name]} : {}),
   }));
   const changed =
-    x &&
-    (x.query !== kept.text ||
-      JSON.stringify(x.vars ?? []) !== JSON.stringify(savedVars));
+    x && (x.query !== kept.text || !sameJson(x.vars ?? [], savedVars));
   const content = {path: SQL_PATH, query: kept.text, vars: savedVars};
   return html`${back}<h1 class="title">${x?.name ?? 'SQL console'}</h1>${made(app, s)}
     <div class="sql-grid" @ib-run=${go}>

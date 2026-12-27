@@ -5,7 +5,6 @@
 // This file also holds the screens that compare drafts, and the sheet that
 // makes a draft live (13a).
 import {html, nothing, type TemplateResult} from 'lit';
-import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
@@ -17,7 +16,7 @@ import {
   screenState,
   sentence,
 } from '../util.ts';
-import {isoDay, localDay, monthOf, monthWord} from '../words.ts';
+import {isoDay, localDay, monthOf, monthWord, pct} from '../words.ts';
 import {
   formatAmount,
   parseAmount,
@@ -64,14 +63,6 @@ const numOrNull = readers.nullable(readers.num);
  */
 const money = (units: number, c: Unit) =>
   formatAmount(units, c.currency, c.minor);
-/**
- * Write a part in hundredths of a percent as a percent.
- *
- * @param part - The part, in hundredths of a percent.
- * @returns The percent as text, for example "12.5%".
- */
-const pct = (part: number) =>
-  `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 /**
  * Write the local day of a time.
  *

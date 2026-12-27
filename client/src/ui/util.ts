@@ -249,15 +249,26 @@ export const byLine = (
  * @param was - The values that the sheet opened with.
  * @returns The fields that have a different value.
  */
+/**
+ * Tell if two values from the engine are the same.
+ *
+ * The values came from the worker as plain data, with their keys in a fixed
+ * order. The page does not load `wire.same`, which needs libsodium.
+ *
+ * @param a - The first value.
+ * @param b - The second value.
+ * @returns True if the values are the same.
+ */
+export const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 export const changedFields = <V>(
   fields: Record<string, V>,
   was: Readonly<Record<string, unknown>>
 ): Record<string, V> =>
   Object.fromEntries(
     Object.entries(fields).filter(
-      ([k, x]) =>
-        JSON.stringify(x) !==
-        JSON.stringify(was[k] ?? (k === 'note' ? '' : undefined))
+      ([k, x]) => !sameJson(x, was[k] ?? (k === 'note' ? '' : undefined))
     )
   );
 

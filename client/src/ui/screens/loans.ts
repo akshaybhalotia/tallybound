@@ -5,7 +5,7 @@
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type * as wire from '../../wire.ts';
-import {call, error, offline, saved, screenState} from '../util.ts';
+import {call, error, offline, sameJson, saved, screenState} from '../util.ts';
 import {ACCENTS, DEFAULT_ACCENT} from '../colours.ts';
 import {isoDay, owedSign, localDay} from '../words.ts';
 import {LOAN_TYPES, NAME_MAX} from '../../content.ts';
@@ -428,9 +428,7 @@ export function termsChange(
   const nowList = readers.listOf(now, x => x, 'terms');
   const i = Math.max(
     0,
-    nowList.findIndex(
-      (s, k) => JSON.stringify(s) !== JSON.stringify(wasList[k])
-    )
+    nowList.findIndex((s, k) => !sameJson(s, wasList[k]))
   );
   const old = readSegment(wasList[Math.min(i, wasList.length - 1)], 'was');
   const at = nowList[i];

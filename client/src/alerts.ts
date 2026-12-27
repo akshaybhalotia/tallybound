@@ -221,7 +221,30 @@ export const snapshotText = (
   madeOn: string | null,
   differed = false
 ): string =>
-  `${place}'s saved copy ${differed ? 'was different from its log' : 'did not pass the check'}. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ''}. Your devices use the log.`;
+  `${snapshotWhat(place, differed)}. ${snapshotMeta(maker, madeOn)}.`;
+
+/**
+ * Write what happened to a snapshot, for the alert and for Notifications.
+ *
+ * @param place - The name of the workspace.
+ * @param differed - True if the snapshot did not agree with its log.
+ * @returns The words, with no full stop.
+ */
+export const snapshotWhat = (place: string, differed: boolean): string =>
+  `${place}'s saved copy ${differed ? 'was different from its log' : 'did not pass the check'}`;
+
+/**
+ * Write who made a snapshot and when, for the alert and for Notifications.
+ *
+ * @param maker - The name of the member whose device made it, or null.
+ * @param madeOn - The day that it was made, as `shortDay` writes it, or null.
+ * @returns The words, with no full stop.
+ */
+export const snapshotMeta = (
+  maker: string | null,
+  madeOn: string | null
+): string =>
+  `Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ''}. Your devices use the log`;
 
 /**
  * Write the text about a log of the server that differs from the log that

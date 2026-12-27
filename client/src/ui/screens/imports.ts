@@ -9,7 +9,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
-import {call, error, logo, offline} from '../util.ts';
+import {call, error, logo, offline, sameJson} from '../util.ts';
 import {isoDay, localDay} from '../words.ts';
 import {currencyName, formatAmount} from '../../money.ts';
 import {
@@ -359,7 +359,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
               was.amounts !== c.amounts ||
               was.date_format !== c.date_format ||
               (was.decimal ?? 'dot') !== c.decimal ||
-              JSON.stringify(was.names) !== JSON.stringify(c.names);
+              !sameJson(was.names, c.names);
             if (changed && view.may.columns)
               await call('saveColumns', app.current, a.id, c);
             check();

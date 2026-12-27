@@ -5,19 +5,11 @@
 // On an iPhone, the browser gives push only after Tallybound is on the Home
 // Screen.
 import {call} from './util.ts';
+import {unb64url} from './pin.ts';
 
 export type PushState = 'on' | 'off' | 'blocked' | 'unavailable';
 
-/**
- * Decode base64url text to bytes.
- *
- * @param s - The base64url text.
- * @returns The bytes.
- */
-const bytes = (s: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c =>
-    c.charCodeAt(0)
-  );
+const bytes = unb64url;
 
 /**
  * Get the service worker registration, if this browser can show notifications.
