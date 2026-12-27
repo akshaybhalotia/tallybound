@@ -107,7 +107,7 @@ export async function save(
   app.waiting++;
   app.requestUpdate();
   try {
-    while (app.busy) await new Promise(r => setTimeout(r, 50));
+    while (app.busy) await app.idle();
   } finally {
     app.waiting--;
   }
