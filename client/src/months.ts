@@ -372,8 +372,7 @@ export const inMain = (
   main: unknown,
   amount: number,
   amountMain: unknown
-): number =>
-  currency === main ? amount : (readers.optNum(amountMain) ?? 0);
+): number => (currency === main ? amount : (readers.optNum(amountMain) ?? 0));
 /**
  * Change an amount of a budget head into the main currency, at the rate that
  * its two amounts give.
@@ -396,9 +395,7 @@ export const headInMain = (
   h.amount_main
     ? Math.round(
         (n * readers.num(h.amount_main)) /
-          (readers.optNum(
-            h.kind === 'target' ? h.target : h.amount
-          ) || 1)
+          (readers.optNum(h.kind === 'target' ? h.target : h.amount) || 1)
       )
     : 0;
 

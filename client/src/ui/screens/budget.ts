@@ -112,7 +112,6 @@ type State = {
 };
 const state = screenState<State>(() => ({}));
 
-
 /**
  * Write an amount in its currency.
  *
@@ -2477,7 +2476,10 @@ export async function moveSheet(
   if (!b) return;
   const heads = new Map(b.heads.map(h => [h.id, h]));
   if (m) {
-    const [from, to] = [readers.optStr(m.from, 'from'), readers.optStr(m.to, 'to')];
+    const [from, to] = [
+      readers.optStr(m.from, 'from'),
+      readers.optStr(m.to, 'to'),
+    ];
     moveView(
       app,
       {

@@ -19,7 +19,6 @@ import type {Day, Month} from '../months.ts';
 // `matchRank` stays in palette.ts because that file is pure (review C.1.22).
 export {matchRank} from '../palette.ts';
 
-
 /**
  * Write a message from the engine or the server as a sentence.
  *
@@ -1253,7 +1252,8 @@ export type EntryTitleIn = CopyWords & {
  * @throws `Malformed` if a field of the entry has an incorrect type.
  */
 export function entryTitle(e: EntryTitleIn): string {
-  if (e.type === 'income') return incomeKind(readers.optStr(e.kind, 'kind') ?? '');
+  if (e.type === 'income')
+    return incomeKind(readers.optStr(e.kind, 'kind') ?? '');
   if (e.type === 'moved') return copyTitle(e); // a copy of a household's entry
   if (e.type === 'correction') return 'Correction';
   if (e.type === 'spend' || e.type === 'refund')

@@ -336,7 +336,6 @@ export function decodeStored(data: Uint8Array): Fields {
   return value;
 }
 
-
 /**
  * Decode canonical CBOR, and stop with an error if the bytes are not canonical
  * byte for byte.

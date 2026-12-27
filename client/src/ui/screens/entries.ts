@@ -403,7 +403,8 @@ export async function entrySheet(
   // The budget head stays when someone changes the entry. But only the Record
   // transfer of an earner sets it (8a).
   v.head = forHead?.head ?? readers.optStr(e?.head, 'head') ?? null;
-  const headName = forHead?.name ?? readers.optStr(e?.headName, 'headName') ?? null;
+  const headName =
+    forHead?.name ?? readers.optStr(e?.headName, 'headName') ?? null;
   // It is possible that a transfer into a loan taken, or out of a loan given,
   // was an EMI (10a).
   const loanSide =
