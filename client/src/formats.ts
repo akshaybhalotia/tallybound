@@ -34,10 +34,10 @@ export function copyId(
   entry: Bytes,
   since: number
 ): Bytes {
-  return sodium.crypto_generichash(
-    16,
+  return wire.blake2b(
     wire.concat(household, entry, wire.u64be(since)),
-    wire.kdfDerive(umk, 1, 'ib_copy_')
+    wire.kdfDerive(umk, 1, 'ib_copy_'),
+    16
   );
 }
 
@@ -55,10 +55,10 @@ export function copyId(
  * @returns The ID, 16 bytes.
  */
 export function homeId(umk: Bytes, household: Bytes, label: string): Bytes {
-  return sodium.crypto_generichash(
-    16,
+  return wire.blake2b(
     wire.concat(household, new TextEncoder().encode(label)),
-    wire.kdfDerive(umk, 1, 'ib_home_')
+    wire.kdfDerive(umk, 1, 'ib_home_'),
+    16
   );
 }
 
@@ -491,10 +491,10 @@ export const occurrenceId = (
   due: string,
   tag: 'entry' | 'due'
 ): Bytes =>
-  sodium.crypto_generichash(
-    16,
+  wire.blake2b(
     wire.concat(rule, new TextEncoder().encode(`${tag}:${due}`)),
-    null
+    null,
+    16
   );
 
 /**
@@ -508,10 +508,10 @@ export const occurrenceId = (
  * @returns The ID, 16 bytes.
  */
 export const statementId = (account: Bytes, date: string): Bytes =>
-  sodium.crypto_generichash(
-    16,
+  wire.blake2b(
     wire.concat(account, new TextEncoder().encode(`statement:${date}`)),
-    null
+    null,
+    16
   );
 
 /**
@@ -525,10 +525,10 @@ export const statementId = (account: Bytes, date: string): Bytes =>
  * @returns The ID, 16 bytes.
  */
 export const draftHeadId = (draft: Bytes, head: Bytes): Bytes =>
-  sodium.crypto_generichash(
-    16,
+  wire.blake2b(
     wire.concat(draft, new TextEncoder().encode('draft_head:'), head),
-    null
+    null,
+    16
   );
 
 /**

@@ -27,6 +27,9 @@ import {formatAmount, minorUnits, type Side} from '../money.ts';
 import {shareMonths, type ShareHead, type ShareMonth} from '../home.ts';
 import {
   QUEUE_DAYS,
+  queueDay,
+  ruleDay,
+  STALE_QUEUE_MS,
   dates,
   datesOf,
   weekendsOf,
@@ -35,7 +38,6 @@ import {
   releaseAt,
   ruleEntry,
   ruleLoan,
-  shift,
 } from '../repeat.ts';
 import {plan, readLoan, type Loan} from '../loan.ts';
 import {
@@ -2148,10 +2150,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     return dates(datesOf(r), from, to, loan).map(due => {
       const eid = f.occurrenceId(id, due, 'entry');
       const once = onceFor(r, due);
-      const day =
-        readers.optStr(
-          once?.fields === undefined ? undefined : wire.fields(once.fields).date
-        ) ?? shift(due, weekendsOf(r.weekends));
+      const day = ruleDay(r, due);
       if (
         ws.existing(type, eid).exists ||
         (loan &&
@@ -2198,12 +2197,8 @@ export abstract class EngineMoney extends EngineSnapshots {
     const now = Date.now();
     // Use UTC, so that devices in different time zones agree on the last day
     // in the queue (review A.19).
-    const horizon = new Date(now + QUEUE_DAYS * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    const back = new Date(now - QUEUE_DAYS * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
+    const horizon = queueDay(now);
+    const back = queueDay(now, -QUEUE_DAYS);
     let queued: Array<{
       entity: string;
       seen: number;
@@ -2263,7 +2258,7 @@ export abstract class EngineMoney extends EngineSnapshots {
         // server will not release it. Thus the engine withdraws it, and
         // writes it here (review A.18).
         const good = (byEntity.get(wire.hex(eid)) ?? []).find(
-          q => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000
+          q => q.seen >= lastSeq && q.release >= now - STALE_QUEUE_MS
         );
         if (good) {
           keep.add(wire.hex(good.change));
@@ -2279,7 +2274,7 @@ export abstract class EngineMoney extends EngineSnapshots {
           RULES_VERSION,
           ws.context(me.userId)
         );
-        if (at < now - 2 * 3_600_000) {
+        if (at < now - STALE_QUEUE_MS) {
           // The date went by, and nothing was made for it.
           if (!problem) this.toOutbox(ws, type, eid, 'create', fields);
           else
@@ -2548,13 +2543,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       chain.push(p);
     const coming = rec.deleted
       ? []
-      : this.ruleDates(
-          ws,
-          rid,
-          r,
-          today,
-          localDay(new Date(Date.now() + QUEUE_DAYS * 86_400_000))
-        )
+      : this.ruleDates(ws, rid, r, today, queueDay(Date.now()))
           .filter(d => d.state !== 'made')
           .map(d => ({
             ...d,
@@ -2742,7 +2731,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     now = Date.now()
   ): Array<{id: string; sendAt: number; data: ReminderData}> {
     const today = localDay(new Date(now));
-    const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
+    const horizon = queueDay(now);
     const home = ws.state.kind === 'household';
     const out: Array<{id: string; sendAt: number; data: ReminderData}> = [];
     /**

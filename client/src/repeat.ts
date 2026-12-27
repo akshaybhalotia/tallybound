@@ -17,6 +17,20 @@ export type Weekends = 'keep' | 'before' | 'after';
 export const WEEKENDS: Weekends[] = ['keep', 'before', 'after'];
 export const REPEAT_KINDS = ['spend', 'income', 'transfer', 'emi'];
 export const QUEUE_DAYS = 60; // the queue goes this far ahead (16a)
+// A queued copy that the queue still lists this long after its release is
+// not released by the server (review A.18).
+export const STALE_QUEUE_MS = 2 * 3_600_000;
+
+/**
+ * Give the day that is a number of days from a time, in UTC, so that devices
+ * in different time zones agree on the last day of the queue (review A.19).
+ *
+ * @param now - The time, in milliseconds.
+ * @param days - The number of days; negative for days before.
+ * @returns The day, as YYYY-MM-DD.
+ */
+export const queueDay = (now: number, days = QUEUE_DAYS): string =>
+  new Date(now + days * 86_400_000).toISOString().slice(0, 10);
 export const EVERY_MAX = 999; // a rule repeats every 1 to this many units
 // What the entry of an EMI rule keeps (7b).
 export const EMI_RULE_KEYS = ['loan', 'account', 'head', 'whose', 'note'];
@@ -251,6 +265,25 @@ export function weekendsOf(v: unknown): Weekends | undefined {
  * @returns The fields of the entry.
  * @throws Malformed if a field of the rule is not correct.
  */
+/**
+ * Give the day of one date of a rule: the day of its own change, or the due
+ * date after weekends move it.
+ *
+ * @param r - The fields of the rule.
+ * @param due - The due date.
+ * @returns The day, as YYYY-MM-DD.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export const ruleDay = (r: Fields, due: string): string => {
+  const once = onceFor(r, due)?.fields;
+  return (
+    readers.optStr(
+      once === undefined ? undefined : fields(once, 'once.fields').date,
+      'date'
+    ) ?? shift(due, weekendsOf(r.weekends))
+  );
+};
+
 export const ruleEntry = (r: Fields, due: string): Fields => {
   const once = onceFor(r, due)?.fields;
   return {

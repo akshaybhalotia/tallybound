@@ -297,27 +297,26 @@ export function stickerHead(h: {
  */
 export function readLatest(v: unknown): snap.Latest | null {
   if (!readers.isRec(v)) return null;
-  const {seq, epoch, size, hash, signature, made_at: madeAt} = v;
-  if (
-    typeof seq !== 'number' ||
-    typeof epoch !== 'number' ||
-    !Number.isSafeInteger(seq) ||
-    !Number.isSafeInteger(epoch) ||
-    typeof size !== 'number' ||
-    typeof hash !== 'string' ||
-    typeof signature !== 'string'
-  )
-    return null;
-  return {
-    seq,
-    epoch,
-    // A damaged value does not name a device.
-    device_id: typeof v.device_id === 'string' ? v.device_id : '',
-    size,
-    hash,
-    signature,
-    ...(typeof madeAt === 'number' ? {made_at: madeAt} : {}),
-  };
+  try {
+    const seq = readers.num(v.seq, 'seq');
+    const epoch = readers.num(v.epoch, 'epoch');
+    if (!Number.isSafeInteger(seq) || !Number.isSafeInteger(epoch)) return null;
+    // A damaged time is left out, as a damaged device id is.
+    const madeAt = typeof v.made_at === 'number' ? v.made_at : undefined;
+    return {
+      seq,
+      epoch,
+      // A damaged value does not name a device.
+      device_id: typeof v.device_id === 'string' ? v.device_id : '',
+      size: readers.num(v.size, 'size'),
+      hash: readers.str(v.hash, 'hash'),
+      signature: readers.str(v.signature, 'signature'),
+      ...(madeAt === undefined ? {} : {made_at: madeAt}),
+    };
+  } catch (e) {
+    if (e instanceof readers.Malformed) return null;
+    throw e;
+  }
 }
 
 /** A saved SQL snippet, as the console lists it. */

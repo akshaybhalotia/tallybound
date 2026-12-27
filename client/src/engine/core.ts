@@ -2081,43 +2081,31 @@ export abstract class EngineCore {
             : wire.fieldsList(sent.early ?? []).some(x => x.on === on)
               ? 'early'
               : 'undo';
-        for (const [u, m] of ws.state.members) {
-          if (
-            m.active &&
-            u !== this.userHex &&
-            rules.may(ws.state, u, 'model', 'create')
-          )
-            out.push({
-              to: wire.fromHex(u),
-              what: {
-                workspace: ws.id,
-                type: 'workspace',
-                action,
-                entity: ws.id,
-              },
-            });
-        }
+        for (const u of this.otherEarners(ws))
+          out.push({
+            to: wire.fromHex(u),
+            what: {
+              workspace: ws.id,
+              type: 'workspace',
+              action,
+              entity: ws.id,
+            },
+          });
         continue;
       }
       if (p.entity_type === 'model' && p.action === 'create') {
         // A draft that became live.
         // The alert goes to the other earners (2a, round 2).
-        for (const [u, m] of ws.state.members) {
-          if (
-            m.active &&
-            u !== this.userHex &&
-            rules.may(ws.state, u, 'model', 'create')
-          )
-            out.push({
-              to: wire.fromHex(u),
-              what: {
-                workspace: ws.id,
-                type: 'model',
-                action: 'create',
-                entity: p.entity_id,
-              },
-            });
-        }
+        for (const u of this.otherEarners(ws))
+          out.push({
+            to: wire.fromHex(u),
+            what: {
+              workspace: ws.id,
+              type: 'model',
+              action: 'create',
+              entity: p.entity_id,
+            },
+          });
         continue;
       }
       if (
@@ -3127,6 +3115,18 @@ export abstract class EngineCore {
           wire.fromHex(hex),
         ])
       ) ?? 'gone'
+    );
+  }
+
+  /**
+   * Give the other earners of a workspace, who get its earner alerts.
+   *
+   * @param ws - The workspace.
+   * @returns The ids of the active earners, as hex, without this user.
+   */
+  protected otherEarners(ws: Workspace): string[] {
+    return [...ws.state.members.keys()].filter(
+      u => u !== this.userHex && rules.isEarner(ws.state, u)
     );
   }
 

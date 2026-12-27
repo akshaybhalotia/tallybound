@@ -298,7 +298,7 @@ export class Workspace {
   private offeredKeys = new Map<number, Bytes>();
   private deviceSeqs = new Map<string, number>();
   appliedSeq = 0;
-  private expectedCreateHash: Bytes | null;
+  readonly expectedCreateHash: Bytes | null;
   private unsentMemo: {at: number; list: Pending[]} | null = null;
   /**
    * Get the unsent changes of this device, the oldest first.
