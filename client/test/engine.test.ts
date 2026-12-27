@@ -3745,6 +3745,23 @@ test(
     assert.ok(
       (await e.accountEntries(ws, card)).some(r => r.type === 'transfer')
     );
+    // A transfer gets the check that it gets when the device sends it: one of
+    // its accounts is an account of the import (review C.1.18).
+    const before = (await e.imports(ws)).length;
+    await assert.rejects(
+      e.saveImport(ws, {
+        accounts: [],
+        entries: [
+          {
+            type: 'transfer',
+            fields: {from: savings, to: card, amount: 100, date: '2026-12-09'},
+          },
+        ],
+        joins: [],
+      }),
+      /transfer_rows/
+    );
+    assert.equal((await e.imports(ws)).length, before, 'nothing saved');
 
     // Undo (15a): only earners can undo.
     // The changes made after the import stay.
