@@ -49,6 +49,13 @@ class RuleVectorTests(TestCase):
             RULES["role_presets"],
         )
 
+    def test_writes_match(self):
+        # Review C.2.4.
+        for case in RULES["writes"]:
+            self.assertEqual(
+                projection.writes_with(set(case["scopes"])), case["writes"], case
+            )
+
     def test_pure_rules_match(self):
         for scenario in RULES["scenarios"]:
             got = projection.evaluate([decoded(e) for e in scenario["entries"]])

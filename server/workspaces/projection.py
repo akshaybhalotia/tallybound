@@ -139,6 +139,18 @@ def allows(scopes, entity_type: str, action: str) -> bool:
     return f"{entity_type}:{'create' if action == 'restore' else action}" in scopes
 
 
+def writes_with(scopes) -> bool:
+    """Find if a set of scopes writes to a workspace.
+
+    The record of an export is not a write. The rule vectors pin this for each
+    preset role (review C.2.4).
+
+    :param scopes: The scopes.
+    :returns: True if a scope other than ``export:create`` is in the set.
+    """
+    return any(x != "export:create" for x in scopes)
+
+
 @dataclass(frozen=True)
 class State:
     """The state of a workspace after a sequence of control entries."""
@@ -186,7 +198,7 @@ class State:
         :returns: True if the member has a scope other than
             ``export:create``.
         """
-        return any(x != "export:create" for x in self.scopes(user_id))
+        return writes_with(self.scopes(user_id))
 
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
         """Find if a user can make a type of change to a type of entity.

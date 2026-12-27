@@ -73,6 +73,73 @@
    "console:create"
   ]
  },
+ "writes": [
+  {
+   "scopes": [
+    "export:create"
+   ],
+   "writes": false
+  },
+  {
+   "scopes": [
+    "columns:create",
+    "columns:update",
+    "debt:create",
+    "debt:delete",
+    "debt:update",
+    "emi:create",
+    "emi:delete",
+    "emi:update",
+    "export:create",
+    "import:create",
+    "refund:create",
+    "refund:delete",
+    "refund:update",
+    "settle:create",
+    "settle:delete",
+    "settle:update",
+    "spend:create",
+    "spend:delete",
+    "spend:update",
+    "transfer:create",
+    "transfer:delete",
+    "transfer:update",
+    "view:create",
+    "view:delete",
+    "view:update"
+   ],
+   "writes": true
+  },
+  {
+   "scopes": [
+    "*"
+   ],
+   "writes": true
+  },
+  {
+   "scopes": [],
+   "writes": false
+  },
+  {
+   "scopes": [
+    "export:create"
+   ],
+   "writes": false
+  },
+  {
+   "scopes": [
+    "console:create"
+   ],
+   "writes": true
+  },
+  {
+   "scopes": [
+    "export:create",
+    "view:create"
+   ],
+   "writes": true
+  }
+ ],
  "codes": {
   "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
   "unknown_version": "A protocol version this code doesn't know",

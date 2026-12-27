@@ -661,8 +661,10 @@ def snapshots(request, workspace_id):
     m = _membership(request, workspace_id)
     if request.method == "GET":
         kept = list(Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq"))
+        # The limit tells devices when not to send (review C.2.5).
+        cap = {"max_bytes": MAX_SNAPSHOT_BYTES}
         if not kept:
-            return {"snapshot": None, "kept": []}
+            return {"snapshot": None, "kept": [], **cap}
         # A device that was away asks for the newest snapshot from before
         # (review C.4.4).
         at_most = request.GET.get("at_most")
@@ -675,12 +677,13 @@ def snapshots(request, workspace_id):
         else:
             below = kept
         if not below:
-            return {"snapshot": None, "kept": _kept(kept)}
+            return {"snapshot": None, "kept": _kept(kept), **cap}
         s = below[0]
         return {
             # A device checks an alert about a snapshot against this list
             # (review A.4).
             "kept": _kept(kept),
+            **cap,
             "snapshot": {
                 "seq": s.seq,
                 "epoch": s.epoch,
@@ -741,7 +744,7 @@ def snapshots(request, workspace_id):
             while chunk := request.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_SNAPSHOT_BYTES:
-                    raise ApiError(400, "bad_snapshot", "the snapshot is too large")
+                    raise ApiError(413, "too_big", "the snapshot is too large")
                 hasher.update(chunk)
                 f.write(chunk)
         if size == 0:

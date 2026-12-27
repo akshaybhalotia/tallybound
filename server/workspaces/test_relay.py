@@ -26,6 +26,7 @@ from tallybound.testing import Member, invite_key, ms, post, stale_reauth
 from . import log as wslog
 from . import tasks
 from .models import JoinRequest, LogEntry, QueuedChange, Workspace
+from .views import MAX_SNAPSHOT_BYTES
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -474,11 +475,17 @@ class SnapshotTests(TestCase):
             got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
 
+    def test_a_snapshot_over_the_limit_is_too_big(self):
+        # Review C.2.5: the device waits a week on this code.
+        with mock.patch("workspaces.views.MAX_SNAPSHOT_BYTES", 50):
+            r = self.upload(b"x" * 100)
+        self.assertEqual((r.status_code, r.json()["error"]), (413, "too_big"))
+
     def test_the_list_names_each_kept_snapshot(self):
         # A device checks an alert about a snapshot against it (review A.4).
         self.assertEqual(
             self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json(),
-            {"snapshot": None, "kept": []},
+            {"snapshot": None, "kept": [], "max_bytes": MAX_SNAPSHOT_BYTES},
         )
         self.upload(b"x" * 100)
         got = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()

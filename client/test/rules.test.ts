@@ -9,6 +9,7 @@ import {
   DERIVED,
   ROLE_PRESETS,
   allows,
+  writesWith,
   evaluate,
   type VectorEntry,
 } from '../src/rules.ts';
@@ -34,6 +35,16 @@ test("each preset role's scopes are the server's, in full (review C.1.8)", () =>
     ),
     RULES.role_presets
   );
+});
+
+test("which scopes write is the server's, for each case (review C.2.4)", () => {
+  const cases: unknown = RULES.writes;
+  assert.ok(Array.isArray(cases) && cases.length >= 3);
+  for (const c of cases) {
+    assert.ok(readers.isRec(c) && Array.isArray(c.scopes));
+    const scopes = c.scopes.map(x => readers.str(x));
+    assert.equal(writesWith(scopes), c.writes, scopes.join());
+  }
 });
 
 test("the records another scope decides are the server's, and the screens' test is the rules' (review C.2.1)", () => {
