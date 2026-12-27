@@ -4,7 +4,7 @@
 // The file holds the words for codes and dates, the check of the recovery
 // code, the descriptions of roles, and the names of devices.
 import {currencyName, formatAmount} from '../money.ts';
-import {LOCALE} from '../dates.ts';
+import {LOCALE, shortDay} from '../dates.ts';
 import {readFault} from '../faults.ts';
 import {
   fixedMonth,
@@ -14,7 +14,7 @@ import {
   targetMonth,
 } from '../months.ts';
 import {LONG_KINDS} from '../limits.ts';
-import {paidFromText} from '../alerts.ts';
+import {paidFromText, snapshotMeta, snapshotWhat} from '../alerts.ts';
 import * as readers from '../check.ts';
 import type {Notification} from '../engine.ts';
 import type {Day, Month} from '../months.ts';
@@ -39,6 +39,15 @@ export function sentence(e: unknown): string {
   const s = m.charAt(0).toUpperCase() + m.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }
+
+/**
+ * Write a part in hundredths of a percent as a percent.
+ *
+ * @param part - The part: 1250 is 12.5%.
+ * @returns The percent as text, for example "12.5%".
+ */
+export const pct = (part: number): string =>
+  `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 
 /**
  * Give a value of the data of a fault as text.
@@ -923,8 +932,11 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
     // (step 7, Q4 b).
     case 'snapshot-bad':
       return {
-        what: `${household}'s saved copy ${n.differed ? 'was different from its log' : 'did not pass the check'}`,
-        meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ''}. Your devices use the log`,
+        what: snapshotWhat(household, !!n.differed),
+        meta: snapshotMeta(
+          n.maker ?? null,
+          n.madeAt ? shortDay(n.madeAt) : null
+        ),
         path: '/settings/backups',
         label: 'Backups',
       };

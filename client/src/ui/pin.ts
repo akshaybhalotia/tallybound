@@ -27,6 +27,14 @@ export const unb64 = (s: string): Uint8Array<ArrayBuffer> =>
  */
 export const b64url = (b: Uint8Array): string =>
   b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/**
+ * Decode base64url text to bytes.
+ *
+ * @param s - The base64url text.
+ * @returns The bytes.
+ */
+export const unb64url = (s: string): Uint8Array<ArrayBuffer> =>
+  unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
 
 /**
  * Calculate the hash of a PIN with PBKDF2, 200,000 rounds.

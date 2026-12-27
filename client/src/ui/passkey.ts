@@ -2,19 +2,10 @@
 // cannot run them.
 // The options come from the server through the engine, as JSON, with the bytes
 // in base64url. The results go back in the same way.
-import {b64url} from './pin.ts';
+import {b64url, unb64url} from './pin.ts';
 import * as readers from '../check.ts';
 
-/**
- * Decode base64url text to bytes.
- *
- * @param s - The base64url text.
- * @returns The bytes.
- */
-const bytes = (s: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c =>
-    c.charCodeAt(0)
-  );
+const bytes = unb64url;
 /**
  * Encode bytes as base64url text.
  *
