@@ -568,13 +568,10 @@ export function account(app: App): TemplateResult {
   const partPayment =
     loan && !a.closed && may(app, 'transfer')
       ? () =>
-          void entrySheet(
-            app,
-            'transfer',
-            undefined,
-            a,
-            a.type === 'loan_taken'
-          )
+          void entrySheet(app, 'transfer', undefined, {
+            preset: a,
+            into: a.type === 'loan_taken',
+          })
       : null;
   const recordEmi =
     loan && !a.closed && may(app, 'emi')
@@ -676,7 +673,7 @@ function cardBlock(
     <p class="help">Next statement ${isoDay(c.next)}.</p>
     ${
       (c.left && paying) || typing
-        ? html`<p class="row-l">${c.left && paying ? html`<button class="pill" @click=${() => void entrySheet(app, 'transfer', undefined, a, true, undefined, undefined, c.left)}>Pay it</button>` : nothing}
+        ? html`<p class="row-l">${c.left && paying ? html`<button class="pill" @click=${() => void entrySheet(app, 'transfer', undefined, {preset: a, into: true, amount: c.left})}>Pay it</button>` : nothing}
       ${typing ? html`<button class="link" @click=${() => minimumSheet(app, a, c.statement, c.minimum)}>${c.minimum ? 'Change the minimum due' : 'Add the minimum due'}</button>` : nothing}</p>`
         : nothing
     }
@@ -796,7 +793,7 @@ function memberPage(app: App, m: MemberAccount): TemplateResult {
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">${m.label}</h1>
     <p class="lede">${m.mine ? 'Yours' : `${m.ownerName ?? 'A member'}'s`}, in ${currencyName(m.currency, true)}. ${m.closed ? stoppedLine(app, m) : `${home} sees only what it records with it`}</p>
-    ${!m.closed && may(app, 'transfer') ? html`<p class="row-l"><button class="pill" @click=${() => void entrySheet(app, 'transfer', undefined, a)}>Add</button></p>` : nothing}
+    ${!m.closed && may(app, 'transfer') ? html`<p class="row-l"><button class="pill" @click=${() => void entrySheet(app, 'transfer', undefined, {preset: a})}>Add</button></p>` : nothing}
     ${[...days].map(([date, rows]) => html`<p class="day">${isoDay(date)}</p><div class="list">${rows.map(e => entryRow(app, a, e))}</div>`)}
     <p class="help">${home} can record with it from ${fullDay(m.opened)}, when it starts.</p>
     ${error(app.error)}`;
@@ -1145,22 +1142,20 @@ async function holdsSheet(
   const act =
     n < 0
       ? () =>
-          void entrySheet(app, 'transfer', undefined, undefined, false, {
-            ...forHead,
-            amount: -n,
-            from: null,
-            to: a.id,
+          void entrySheet(app, 'transfer', undefined, {
+            forHead: {...forHead, amount: -n, from: null, to: a.id},
           })
       : untold
-        ? () =>
-            void entrySheet(app, 'transfer', untold, undefined, false, forHead)
+        ? () => void entrySheet(app, 'transfer', untold, {forHead})
         : a.balance > 0
           ? () =>
-              void entrySheet(app, 'transfer', undefined, undefined, false, {
-                ...forHead,
-                amount: Math.min(n, a.balance),
-                from: a.id,
-                to: null,
+              void entrySheet(app, 'transfer', undefined, {
+                forHead: {
+                  ...forHead,
+                  amount: Math.min(n, a.balance),
+                  from: a.id,
+                  to: null,
+                },
               })
           : null;
   app.openSheet(
