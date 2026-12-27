@@ -32,7 +32,8 @@ docker run -d --rm --name tallybound-device-proxy --network container:tallybound
 for _ in $(seq 60); do curl -s -m 2 --cacert "$(mkcert -CAROOT)/rootCA.pem" "$url/api/v1/health" >/dev/null && break; sleep 1; done
 
 case "$mode" in
-  tests) node client/device/drive.mjs "$url" tests "${1:-$(ls client/test/*.test.ts | xargs -n1 basename | sed 's/\.test\.ts$//' | paste -sd, -)}" "${2:-}" ;;
+  # The tests of the tools in client/tools/ need Node and TypeScript, thus they do not run on the phone.
+  tests) node client/device/drive.mjs "$url" tests "${1:-$(grep -L "from '../tools/" client/test/*.test.ts | xargs -n1 basename | sed 's/\.test\.ts$//' | paste -sd, -)}" "${2:-}" ;;
   check) node client/device/drive.mjs "$url" check "$1" "${2:-}" ;;
   browser)
     bin/npm node device/pw/prepare.ts >/dev/null
