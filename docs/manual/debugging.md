@@ -43,7 +43,7 @@ For a server in production, use the same commands in the folder of its `compose.
 | Endpoint | Access | The response | Code |
 | --- | --- | --- | --- |
 | `/api/v1/health` | All persons | `{"ok": true}` if the server and its database answer | `health` in `server/tallybound/views.py` |
-| `/api/v1/status` | A signed-in device | The build, the start time, the deployments, the hashes of the app files and the last migrations ([README.md, "What the server runs"](../../README.md#what-the-server-runs)) | `status` in `server/tallybound/views.py`, and `server/tallybound/about.py` |
+| `/api/v1/status` | A signed-in device | The build, the hashes of the app files and the last migrations. `server_report` shows the deployments ([README.md, "What the server runs"](../../README.md#what-the-server-runs)) | `status` in `server/tallybound/views.py`, and `server/tallybound/about.py` |
 
 - **To open the status,** sign in to the app. Then open `/api/v1/status` in the same browser.
 - **`401` with `not_signed_in`:** the browser has no session.

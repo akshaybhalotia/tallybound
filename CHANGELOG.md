@@ -1,5 +1,11 @@
 - Unreleased
 
+  - **"Check this workspace" finds a log that the server changed:** if the server sends a different log, the device keeps its copy, blames no member, and tells the other earners: "‹Household›: the server's log is different from the one that “Partner”'s device checked. Open Tallybound to see it."
+  - **The app tells you about an earlier version:** "This update is an earlier version (1.5.0 → 1.4.0)…", with "Keep this version" or "Use this update". About keeps a warning while the earlier version runs.
+  - **A saved copy is examined more before use:** its tables, its values and its keys. A copy that fails because of the server names no member.
+  - **Sign-in can say "The server is busy. Try again after some seconds."** when many persons sign in at the same time. The server's password hash now uses 128 MiB.
+  - **`/api/v1/status` no longer shows the start, the uptime and the deployments.** `server_report` shows the deployments.
+  - **Corrections:** a request that timed out is no longer sent two times. A draft skips a head in a different currency with no rate. Stopped heads that give their money along a chain are correct. The statement import finds the header of more statements.
   - **A new headline on the landing page:** "Your household money diary that's bound to balance". The text below it, the button at the end ("Start your tally") and the description of the installed app are new too.
   - **The landing page links to the user guide** ("How to use Tallybound"). It also tells that on an iPhone, alerts come to the app on the Home Screen.
   - **The logo is the loader:** while the app starts, the logo draws itself in the center of the screen. While a step waits, the tally on the seal counts. When a saved copy downloads or an import saves, the cover fills with the accent. When the app locks, the seal stamps. With less motion, the logo stays still.
