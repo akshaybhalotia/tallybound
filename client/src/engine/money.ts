@@ -61,6 +61,7 @@ import {
 } from '../months.ts';
 import {type Model} from '../models.ts';
 import * as readers from '../check.ts';
+import {accountFields} from '../records.ts';
 import {
   DEBT_PEOPLE,
   DEBT_TYPES,
@@ -87,6 +88,7 @@ import {
   shareParts,
   uuid,
   zone,
+  entryRow,
   type AccountView,
   type Budget,
   type Bytes,
@@ -254,7 +256,7 @@ export abstract class EngineMoney extends EngineSnapshots {
         live,
         reconciles
       );
-      return merged(merged({id: k}, a), {
+      return merged(merged(merged({id: k}, a), accountFields(a)), {
         name: readers.str(a.name, 'name'),
         type: readers.str(a.type, 'type'),
         currency: readers.str(a.currency, 'currency'),
@@ -523,7 +525,7 @@ export abstract class EngineMoney extends EngineSnapshots {
     );
     const entries = r.on
       .filter(x => !r.ticked.has(wire.hex(x.e.id)))
-      .map(x => merged(this.entryJson(ws, x.e.type, x.e.id), {moved: x.n}))
+      .map(x => merged(entryRow(this.entryJson(ws, x.e.type, x.e.id)), {moved: x.n}))
       .toSorted(
         (p, q) =>
           readers.str(p.date).localeCompare(readers.str(q.date)) ||
@@ -602,7 +604,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       const change = ws.lastChangeAfter(type, id, seq);
       if (was === is || !change) continue;
       out.push(
-        merged(this.entryJson(ws, type, id), {
+        merged(entryRow(this.entryJson(ws, type, id)), {
           change: now.deleted ? ('deleted' as const) : ('edited' as const),
           moved: was || is,
           was,
@@ -622,7 +624,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       )
         continue;
       out.push(
-        merged(this.entryJson(ws, x.e.type, x.e.id), {
+        merged(entryRow(this.entryJson(ws, x.e.type, x.e.id)), {
           change: 'added' as const,
           moved: x.n,
           was: 0,
@@ -3700,7 +3702,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       if (changed || joined || ws.entity(e.type, e.id)?.pending) {
         const a = ws.entity('account', effects(e.type, e.fields)[0][0])?.fields;
         stay.push(
-          merged(this.entryJson(ws, e.type, e.id), {
+          merged(entryRow(this.entryJson(ws, e.type, e.id)), {
             currency: readers.optStr(a?.currency, 'currency'),
             minor: readers.optNum(a?.minor, 'minor'),
             why: joined && !changed ? 'joined' : 'changed',
@@ -3818,7 +3820,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       .filter(e => e.fields.head === undefined || late(e))
       .map(e => {
         const a = ws.entity('account', readers.bytes(e.fields.account))?.fields;
-        return merged(this.entryJson(ws, 'spend', e.id), {
+        return merged(entryRow(this.entryJson(ws, 'spend', e.id)), {
           currency: readers.optStr(a?.currency, 'currency'),
           minor: readers.optNum(a?.minor, 'minor'),
         });

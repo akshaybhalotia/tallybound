@@ -17,6 +17,12 @@ import {type Day, nextStart, type Month} from '../months.ts';
 import {type PivotRow} from '../analytics.ts';
 import {PLAN_KEYS, samePlan} from '../models.ts';
 import * as readers from '../check.ts';
+import {
+  type AccountFields,
+  type EntryFields,
+  headFields,
+  type HeadFields,
+} from '../records.ts';
 import type {Engine} from '../engine.ts';
 
 // The engine: all the work of the app, but not the screens.
@@ -418,11 +424,21 @@ export type EntryOut = {type: string; id: string} & FieldsOut & {
     headName: string | null | undefined;
     loanName: string | null | undefined;
     unsent: boolean;
-    // The common fields of an entry, read once in the engine (review C.1.7).
-    date?: string;
-    amount?: number;
-    note?: string;
-  };
+  } & EntryFields;
+/** An entry of a list: it has its date and its amount (review C.1.7). */
+export type EntryRow = EntryOut & {date: string; amount: number};
+/**
+ * Check that an entry of a list has its date and its amount.
+ *
+ * @param e - The entry.
+ * @returns The same entry, with the two fields typed.
+ * @throws Malformed if a field is missing or has an incorrect type.
+ */
+export const entryRow = (e: EntryOut): EntryRow =>
+  merged(e, {
+    date: readers.str(e.date, 'date'),
+    amount: readers.num(e.amount, 'amount'),
+  });
 /** Your side of a change to a member account (Engine.yourSide). */
 export type YourSide = {
   id: string;
@@ -487,7 +503,7 @@ type ChangeInfo = {
   byIsUsername?: boolean;
 };
 export type Changed =
-  | (EntryOut & ChangeInfo & {change: 'edited' | 'deleted' | 'added'})
+  | (EntryRow & ChangeInfo & {change: 'edited' | 'deleted' | 'added'})
   | (ChangeInfo & {change: 'opening'});
 
 // The ticks that a reconcile keeps on this device until it balances (1a).
@@ -1079,7 +1095,7 @@ export type SavedCopy = {
 };
 
 /** One item of the list that Engine.accounts gives. */
-export type AccountView = {id: string} & wire.Fields & {
+export type AccountView = {id: string} & wire.Fields & AccountFields & {
     name: string;
     type: string;
     currency: string;
@@ -1135,7 +1151,7 @@ export type ReconcileView = {
   base: number;
   since: string;
   first: boolean;
-  entries: Array<EntryOut & {moved: number}>;
+  entries: Array<EntryRow & {moved: number}>;
   corrections: Array<{id: string; amount: number; date: string; note: string}>;
   draft: ReconcileDraft | null;
   changed: Changed[];
@@ -1315,7 +1331,7 @@ export type ImportSummary = {
 export type UndoView = {
   gone: string[];
   stay: Array<
-    EntryOut & {
+    EntryRow & {
       currency: string | undefined;
       minor: number | undefined;
       why: string;
@@ -1327,7 +1343,7 @@ export type UndoView = {
 /** The value that Engine.headless gives. */
 export type HeadlessView = {
   rows: Array<
-    EntryOut & {
+    EntryRow & {
       currency: string | undefined;
       minor: number | undefined;
     }
@@ -1491,7 +1507,7 @@ export type HeadMonthView = {
   left: number;
   paused: boolean;
   entries: Array<
-    EntryOut & {moved: number} & {wasHead?: string | null} & {
+    EntryRow & {moved: number} & {wasHead?: string | null} & {
       byName: string | null;
       byIsUsername: boolean;
     }
@@ -1504,7 +1520,7 @@ export type TagCount = {tag: string; count: number};
 /** The value that Engine.tagEntries gives. */
 export type TagEntries = {
   tag: string;
-  entries: Array<EntryOut & {currency: string | null}>;
+  entries: Array<EntryRow & {currency: string | null}>;
   mine: number;
 };
 
@@ -1703,7 +1719,7 @@ export type ScenariosView = {
 };
 
 /** One item of the list that Engine.accountEntries gives. */
-export type AccountEntry = EntryOut & {moved: number} & {
+export type AccountEntry = EntryRow & {moved: number} & {
   changedSeq?: number;
   changedBy?: string;
   changedAt?: number;
@@ -2262,14 +2278,15 @@ export const headIn = ({from, ...h}: wire.Fields): wire.Fields => ({
  */
 export const headOut = (
   h: wire.Fields
-): FieldsOut & {
+): FieldsOut &
+  HeadFields & {
   shares?: Array<{member: string; part: number}>;
   reshared?: Array<{
     from: string;
     shares: Array<{member: string; part: number}>;
   }>;
 } =>
-  merged(idsOut(h), {
+  merged(merged(idsOut(h), headFields(h)), {
     ...(h.shares ? {shares: sharesOut(wire.fieldsList(h.shares))} : {}),
     ...(h.reshared
       ? {
@@ -2470,17 +2487,3 @@ export const shareKey = (head: Bytes, month: string): string =>
 export const plansOut = (p: wire.Fields): wire.Fields =>
   p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p;
 
-/**
- * Read the common fields of an entry once, for the screens (review C.1.7).
- *
- * @param x - The fields of the entry.
- * @returns The date, the amount and the note, if the entry has them.
- * @throws Malformed if a field has an incorrect type.
- */
-export const entryCommon = (
-  x: wire.Fields
-): {date?: string; amount?: number; note?: string} => ({
-  ...(x.date === undefined ? {} : {date: readers.str(x.date, 'date')}),
-  ...(x.amount === undefined ? {} : {amount: readers.num(x.amount, 'amount')}),
-  ...(x.note === undefined ? {} : {note: readers.str(x.note, 'note')}),
-});

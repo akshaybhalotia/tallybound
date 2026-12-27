@@ -14,6 +14,7 @@ export {
   type Device,
   type EngineEvent,
   type EntryOut,
+  type EntryRow,
   type FieldsOut,
   type LogCache,
   type Notification,
