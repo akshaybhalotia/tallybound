@@ -22,6 +22,7 @@ import {
   offline,
   screenState,
   sentence,
+  loadKeyed,
 } from '../util.ts';
 import {loadStickers, sticker} from '../stickers.ts';
 import {
@@ -109,7 +110,7 @@ type State = {
   headless?: number;
   leftoverAsked?: boolean;
   notNow?: boolean;
-  entriesFor?: string;
+  entriesFor?: {key?: string};
   entries?: HeadEntry[];
 };
 const state = screenState<State>(() => ({}));
@@ -741,19 +742,13 @@ export function headPage(app: App): TemplateResult {
   if (!h)
     return html`<h1 class="title">Not in Budget</h1><p class="lede">This budget head is not in ${wsName(app.workspace)} any more. <a class="link" href="/budget">Budget</a></p>`;
   const v = state(app);
-  if (v.entriesFor !== `${id}:${app.generation}`) {
-    v.entriesFor = `${id}:${app.generation}`;
-    void call('headEntries', app.current, id).then(
-      rows => {
-        v.entries = rows;
-        app.requestUpdate();
-      },
-      (e: unknown) => {
-        app.error = sentence(e);
-        app.requestUpdate();
-      }
-    );
-  }
+  loadKeyed(
+    app,
+    (v.entriesFor ??= {}),
+    id,
+    () => call('headEntries', app.current, id),
+    rows => (v.entries = rows)
+  );
   const months = h.months;
   const day = b.monthDay ?? 1;
   // Put each entry in its month. An entry with a date before the first
