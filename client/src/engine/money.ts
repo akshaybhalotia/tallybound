@@ -48,6 +48,7 @@ import {
 import {plan, readLoan, type Loan} from '../loan.ts';
 import {cardDays, cardStatusOf} from '../card.ts';
 import {
+  addDays,
   flowMonth,
   lastDayOk,
   headInMain,
@@ -71,7 +72,6 @@ import {
   REMIND_AT,
   Refused,
   SEND_MAX,
-  addDays,
   byDateDesc,
   entryType,
   exportedSince,

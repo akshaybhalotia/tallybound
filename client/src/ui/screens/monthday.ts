@@ -8,6 +8,7 @@ import type {App} from '../app.ts';
 import {call, error, offline} from '../util.ts';
 import {isoDay, localDay, monthWord} from '../words.ts';
 import {
+  addDays,
   addMonths,
   daysBetween,
   namedStart,
@@ -159,9 +160,7 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
     const first = namedStart(v.from, s);
     const prev = addMonths(v.from, -1);
     const prevStart = namedStart(prev, s);
-    const end = new Date(Date.parse(`${first}T00:00:00Z`) - 864e5)
-      .toISOString()
-      .slice(0, 10);
+    const end = addDays(first, -1);
     const was = len(plannedStart(prev, base), plannedStart(v.from, base));
     const runs = len(prevStart, first);
     return html`<p class="help">Each month then starts ${v.rule ? 'on the last working day before it' : `on the ${ordinal(v.day)}`}: ${monthWord(v.from)} on ${short(first)}, ${monthWord(addMonths(v.from, 1))} on ${short(namedStart(addMonths(v.from, 1), s))}.

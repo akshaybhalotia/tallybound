@@ -236,6 +236,25 @@ export const daysBetween = (a: string, b: string): number =>
   Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 /**
+ * Change a date to a number of days (review C.1.14).
+ *
+ * @param iso - The date, as "YYYY-MM-DD".
+ * @returns The number of days after 1 January 1970.
+ */
+export const dayNumber = (iso: string): number =>
+  Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+
+/**
+ * Add days to a day.
+ *
+ * @param day - The day.
+ * @param n - The number of days to add.
+ * @returns The new day.
+ */
+export const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
  * Find the number of `iso` in its month, and the number of days in the month.
  *
  * For example: "Day 16 of 31".
