@@ -807,10 +807,7 @@ function readMe(r: Json): ServerMe {
     identity_pk: readers.str(r.identity_pk, 'identity_pk'),
     exchange_pk: readers.str(r.exchange_pk, 'exchange_pk'),
     has_password: readers.optBool(r.has_password, 'has_password'),
-    umk_by_password: readers.optStr(
-      r.umk_by_password,
-      'umk_by_password'
-    ),
+    umk_by_password: readers.optStr(r.umk_by_password, 'umk_by_password'),
     workspaces: readers.listOf(
       r.workspaces,
       (v, what) => {
@@ -3919,9 +3916,8 @@ export class Engine {
     const m = mine(x.account);
     if (!m || (type !== 'spend' && type !== 'refund')) return null;
     const head =
-      readers.optStr(
-        ws.entity('head', readers.bytes(x.head))?.fields.name
-      ) ?? undefined;
+      readers.optStr(ws.entity('head', readers.bytes(x.head))?.fields.name) ??
+      undefined;
     return paidFromText({
       by,
       type,
@@ -3964,8 +3960,7 @@ export class Engine {
      * @throws Malformed if a field has an incorrect type.
      */
     const name = (u: Bytes) =>
-      readers.optStr(ws.entity('profile', u)?.fields.name) ??
-      'A member'; // The profile stays after the member leaves (7a).
+      readers.optStr(ws.entity('profile', u)?.fields.name) ?? 'A member'; // The profile stays after the member leaves (7a).
     const amount = formatAmount(
       readers.num(x.amount),
       readers.str(x.currency),
@@ -5758,16 +5753,14 @@ export class Engine {
         // Put the cause on the snapshot that this copy started from, if there
         // is one. If there is none, there is no person to tell.
         if (from && !(theirsDiffer && from === latest!.seq)) {
-          const device =
-            readers.optStr(row.started_device) ?? NO_DEVICE;
+          const device = readers.optStr(row.started_device) ?? NO_DEVICE;
           const d = ws.state.devices.get(device);
           this.snapshotNote(
             ws,
             'differed',
             {
               seq: from,
-              made_at:
-                readers.optNum(row.started_made_at) ?? undefined,
+              made_at: readers.optNum(row.started_made_at) ?? undefined,
             },
             d ? {userId: d.userId, name: d.name} : null,
             {mine: true},
@@ -5994,10 +5987,7 @@ export class Engine {
       ) ?? {};
     const num = readers.optNum;
     const startedFrom = num(row.started_from, 'started_from');
-    const checkResult = readers.optStr(
-      row.check_result,
-      'check_result'
-    );
+    const checkResult = readers.optStr(row.check_result, 'check_result');
     const c = this.checks.get(hex);
     return {
       latest: latest
@@ -7251,8 +7241,7 @@ export class Engine {
     const at = `${home.appliedSeq}:${ps.appliedSeq}`;
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
-    const where =
-      readers.optStr(home.record()?.name) ?? 'A household';
+    const where = readers.optStr(home.record()?.name) ?? 'A household';
     // Find your Home head by what it is, not by an ID from your keys.
     // "Report lost" changes those keys (as in copyShares, review A.6).
     const pctx = ps.context();
@@ -7687,8 +7676,7 @@ export class Engine {
         failed = true; // the next sync tries again
       }
     };
-    const where =
-      readers.optStr(home.record()?.name) ?? 'A household';
+    const where = readers.optStr(home.record()?.name) ?? 'A household';
     // Find the items by what they are, not by the IDs that they got at the
     // start. "Report lost" (D7) changes the key that those IDs come from
     // (review A.6). A derived ID names a new item, so each device writes it
@@ -8671,8 +8659,7 @@ export class Engine {
       a instanceof Uint8Array ? this.accountName(ws, a) : null;
     const head =
       e.head instanceof Uint8Array
-        ? (readers.optStr(ws.entity('head', e.head)?.fields.name) ??
-          null)
+        ? (readers.optStr(ws.entity('head', e.head)?.fields.name) ?? null)
         : null;
     const account = ws.entity(
       'account',
@@ -8775,14 +8762,12 @@ export class Engine {
       coming,
       made,
       by: creator
-        ? (readers.optStr(
-            ws.entity('profile', creator.author)?.fields.name
-          ) ?? 'A member')
+        ? (readers.optStr(ws.entity('profile', creator.author)?.fields.name) ??
+          'A member')
         : null,
       before: chain.slice(1).map(c => ({
         id: wire.hex(c),
-        start:
-          readers.optStr(ws.entity('rule', c)?.fields.start) ?? null,
+        start: readers.optStr(ws.entity('rule', c)?.fields.start) ?? null,
       })),
       may:
         !rec.deleted &&
@@ -8956,11 +8941,15 @@ export class Engine {
       if (prefs.off.includes(kind) || due < today) return;
       const at = localTime(day, prefs.at);
       const id = uuid(
-        wire.blake2b(wire.concat(
+        wire.blake2b(
+          wire.concat(
             ws.id,
             entity,
             new TextEncoder().encode(`${kind}:${due}:${when}`)
-          ), null, 16)
+          ),
+          null,
+          16
+        )
       );
       out.push({
         id,
@@ -9051,10 +9040,14 @@ export class Engine {
         !done(cur)
       ) {
         const id = uuid(
-          wire.blake2b(wire.concat(
+          wire.blake2b(
+            wire.concat(
               ws.id,
               new TextEncoder().encode(`export:${cur}:${until}`)
-            ), null, 16)
+            ),
+            null,
+            16
+          )
         );
         out.push({
           id,
@@ -10570,9 +10563,7 @@ export class Engine {
     const eid = wire.fromHex(id);
     if (type === 'head') {
       const ws = await this.open(hex);
-      const group = readers.optBytes(
-        ws.entity('head', eid)?.fields.group
-      );
+      const group = readers.optBytes(ws.entity('head', eid)?.fields.group);
       if (group && ws.entity('group', group)?.deleted)
         await this.write(hex, 'group', group, 'restore', {});
       const day = monthDays(ws.record());
@@ -10987,8 +10978,7 @@ export class Engine {
     if (!(await this.stickersOn())) return {on: false, heads: {}, loans: {}};
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
-    const start =
-      readers.optStr(b.month?.start) ?? monthStart(today, 1);
+    const start = readers.optStr(b.month?.start) ?? monthStart(today, 1);
     const heads: Record<string, Sticker> = {};
     for (const h of b.heads) {
       const sh = stickerHead(h);
@@ -11449,9 +11439,7 @@ export class Engine {
         fixedMonth(
           readers.str(h.kind),
           readers.optNum(p.amount) ?? 0,
-          (readers.optNum(p.every) ||
-            readers.optNum(h.every)) ??
-            1
+          (readers.optNum(p.every) || readers.optNum(h.every)) ?? 1
         ) ?? 0
       );
     };
@@ -11847,10 +11835,7 @@ export class Engine {
     if (!d || d.live || !h) throw new Error('You cannot change that draft now');
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
       throw new Error('The total of the parts must be 100%');
-    const base =
-      (readers.optNum(h.amount) ||
-        readers.optNum(h.target)) ??
-      0; // A target that was monthly keeps amount 0 (review A.7).
+    const base = (readers.optNum(h.amount) || readers.optNum(h.target)) ?? 0; // A target that was monthly keeps amount 0 (review A.7).
     const rate =
       h.amount_main !== undefined && base
         ? readers.num(h.amount_main) / base
@@ -12876,8 +12861,7 @@ export class Engine {
             ? (readers.optStr(heads.get(head)?.currency) ?? fromCur)
             : fromCur;
           const sign = e.type === 'refund' ? -1 : 1;
-          const own =
-            readers.optNum(x.amount_head) || readers.num(x.amount);
+          const own = readers.optNum(x.amount_head) || readers.num(x.amount);
           [n, currency] = [sign * (head ? own : readers.num(x.amount)), hc];
           const m = entryInMain(
             e.type,
@@ -12915,9 +12899,7 @@ export class Engine {
       if (rowsBy === 'head')
         return k
           ? (heads.get(k)?.name ??
-              readers.optStr(
-                ws.entity('head', wire.fromHex(k))?.fields.name
-              ) ??
+              readers.optStr(ws.entity('head', wire.fromHex(k))?.fields.name) ??
               'A budget head')
           : 'No budget head';
       if (rowsBy === 'account')
@@ -12926,9 +12908,8 @@ export class Engine {
       if (k === 'home') return readers.optStr(w.name) ?? 'Home';
       return k === this.userHex
         ? 'You'
-        : (readers.optStr(
-            ws.entity('profile', wire.fromHex(k))?.fields.name
-          ) ?? 'A member');
+        : (readers.optStr(ws.entity('profile', wire.fromHex(k))?.fields.name) ??
+            'A member');
     };
     const order =
       rowsBy === 'group'
@@ -12964,9 +12945,8 @@ export class Engine {
           label: name(x.key),
           colour:
             rowsBy === 'group'
-              ? (readers.optStr(
-                  b.groups.find(g => g.id === x.key)?.colour
-                ) ?? null)
+              ? (readers.optStr(b.groups.find(g => g.id === x.key)?.colour) ??
+                null)
               : null,
         })
       ),
@@ -13315,9 +13295,7 @@ export class Engine {
     const nameOf = (u: string | null) =>
       u
         ? (readers.optStr(members.find(m => m.userId === u)?.name) ??
-          readers.optStr(
-            ws.entity('profile', wire.fromHex(u))?.fields.name
-          ) ??
+          readers.optStr(ws.entity('profile', wire.fromHex(u))?.fields.name) ??
           'A member')
         : '';
     /**
@@ -13835,8 +13813,7 @@ export class Engine {
                   ) ?? 'a member'),
           }
         : null,
-      mine:
-        readers.optStr(mineFor(p?.my_exports).at(-1)?.day) ?? null,
+      mine: readers.optStr(mineFor(p?.my_exports).at(-1)?.day) ?? null,
       reminded: !home || rules.isEarner(ws.state, this.userHex),
       off: remind?.off === true,
       until: readers.optNum(remind?.until) ?? null,
@@ -14198,8 +14175,7 @@ export class Engine {
      * @throws Malformed if a field has an incorrect type.
      */
     const name = (k: string, id: string) =>
-      readers.optStr(ws.entity(k, wire.fromHex(id))?.fields.name) ??
-      null;
+      readers.optStr(ws.entity(k, wire.fromHex(id))?.fields.name) ?? null;
     const list = ws.entities('scenario').map(({id, fields: s}) => {
       const places = placeAmounts(
         readers.num(s.income),
@@ -14695,9 +14671,7 @@ export class Engine {
      * @throws Malformed if a field has an incorrect type.
      */
     const nameOf = (h: string) =>
-      readers.optStr(
-        ws.entity('head', wire.fromHex(h))?.fields.name
-      ) ?? null;
+      readers.optStr(ws.entity('head', wire.fromHex(h))?.fields.name) ?? null;
     const heads = ws.entities('head').map(({id, fields: own}) => {
       const hid = wire.hex(id);
       const {fields, months, stop} = all.get(hid)!;
@@ -15398,9 +15372,8 @@ export class Engine {
      * @throws Malformed if a field has an incorrect type.
      */
     const name = (u: string) =>
-      readers.optStr(
-        ws.entity('profile', wire.fromHex(u))?.fields.name
-      ) ?? null;
+      readers.optStr(ws.entity('profile', wire.fromHex(u))?.fields.name) ??
+      null;
     const expected = new Map<string, number>();
     for (const m of shares)
       for (const s of m.byMember.values())
@@ -15677,9 +15650,7 @@ export class Engine {
               wire.hex(h) !== headId
                 ? {
                     wasHead:
-                      readers.optStr(
-                        ws.entity('head', h)?.fields.name
-                      ) ?? null,
+                      readers.optStr(ws.entity('head', h)?.fields.name) ?? null,
                   }
                 : {};
             return merged(
@@ -16221,9 +16192,7 @@ export class Engine {
      * @throws Malformed if a field has an incorrect type.
      */
     const own = (id: string) =>
-      readers.optStr(
-        ws.entity('profile', wire.fromHex(id))?.fields.name
-      );
+      readers.optStr(ws.entity('profile', wire.fromHex(id))?.fields.name);
     const missing = [...ids].some(id => !own(id));
     const usernames = new Map(
       missing
@@ -16670,8 +16639,7 @@ export class Engine {
         out.push({
           workspaceId: wire.hex(ws),
           requestedAt: readers.num(r.requested_at, 'requested_at'),
-          validUntil:
-            readers.optNum(s?.valid_until, 'valid_until') ?? null,
+          validUntil: readers.optNum(s?.valid_until, 'valid_until') ?? null,
           cancelled: s?.status === 'void',
         });
       }

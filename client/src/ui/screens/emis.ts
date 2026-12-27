@@ -41,7 +41,6 @@ import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
 import * as readers from '../../check.ts';
 
-
 /**
  * An EMI to edit, or a transfer to change into an EMI, as the screens give it.
  * The code reads its fields where it uses them.
@@ -187,7 +186,8 @@ export async function emiSheet(
       }
     : {
         account: transfer
-          ? (readers.optStr(paid ? transfer.from : transfer.to, 'account') ?? '')
+          ? (readers.optStr(paid ? transfer.from : transfer.to, 'account') ??
+            '')
           : (readers.optStr(last?.account, 'account') ??
             accounts.find(a => !a.closed)?.id ??
             ''),

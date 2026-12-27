@@ -192,7 +192,6 @@ const SAFE_AGAIN = new Set([
   ...Object.keys(TABLE).filter(c => TABLE[c]),
 ]);
 
-
 type Call = {id: string; method: string; args: unknown[]};
 type Reply = {
   id: string;

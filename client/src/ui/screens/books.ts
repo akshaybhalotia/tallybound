@@ -1249,8 +1249,7 @@ function accountSheet(
    * @returns The day, or "" if the account does not have it.
    * @throws Malformed if a field has an incorrect type.
    */
-  const cardDay = (k: string) =>
-    String(readers.optNum(a?.[k], k) ?? '');
+  const cardDay = (k: string) => String(readers.optNum(a?.[k], k) ?? '');
   const v: AccountForm = a
     ? {
         type: a.type,

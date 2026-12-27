@@ -2616,8 +2616,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (
         isTarget
           ? !readers.optNum(target) || !by || h.refill === undefined
-          : !readers.optNum(planAmount) ||
-            (h.kind === 'years' && !every)
+          : !readers.optNum(planAmount) || (h.kind === 'years' && !every)
       )
         return 'missing_field';
       if (

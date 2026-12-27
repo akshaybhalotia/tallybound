@@ -184,7 +184,7 @@ export function readCase(c: unknown): {
 export function replayed(asked: Record<string, unknown>): Context {
   const answers: Record<string, unknown> = {};
   return new Proxy<Context>(Object.create(null), {
-    get(_t, name: string) {
+    get(target, name: string) {
       if (name in asked) return dec(asked[name]);
       return (...q: unknown[]) => {
         const key = `${name} ${JSON.stringify(enc(q))}`;

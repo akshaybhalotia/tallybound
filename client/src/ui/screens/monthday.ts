@@ -18,7 +18,6 @@ import {may} from './entries.ts';
 import {ordinal, type Budget} from './budget.ts';
 import * as readers from '../../check.ts';
 
-
 /**
  * Show one item of the menu.
  *
