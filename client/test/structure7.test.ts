@@ -3,7 +3,13 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {modelsFor, modelsOf} from '../src/models.ts';
 import {givenInMain, monthStart, type Schedule} from '../src/months.ts';
-import {expectedAt, ratioAt, totalsOver} from '../src/engine/shared.ts';
+import {
+  expectedAt,
+  ratioAt,
+  shareUpdate,
+  totalsOver,
+} from '../src/engine/shared.ts';
+import {sharesOf} from '../src/home.ts';
 import * as wire from '../src/wire.ts';
 
 await wire.ready;
@@ -74,4 +80,42 @@ test('the expected income and the ratio of a month, and a draft over them (revie
     expected: 5,
     ratio: ['c'],
   });
+});
+
+test('the shares that a member copies, and the fields that change (review C.1.19)', () => {
+  const months = [
+    {
+      start: '2026-01-01',
+      currency: 'USD',
+      byMember: new Map([
+        ['me', {amount: 10, main: 830, heads: [{name: 'Rent', amount: 10}]}],
+      ]),
+    },
+    {
+      start: '2026-01-01',
+      currency: 'INR',
+      byMember: new Map([['other', {amount: 5, main: 5, heads: []}]]),
+    },
+  ];
+  assert.deepEqual(sharesOf(months, 'me', 'INR', 'INR'), [
+    {
+      start: '2026-01-01',
+      currency: 'USD',
+      amount: 10,
+      heads: [{name: 'Rent', amount: 10}],
+      amount_main: 830,
+    },
+  ]);
+  assert.equal(
+    'amount_main' in sharesOf(months, 'me', 'INR', 'EUR')[0],
+    false,
+    'no main amount if Home has another main currency'
+  );
+  assert.equal(sharesOf(months, 'me', 'INR', null).length, 1);
+  const had = {head: 'h', month: 'm', amount: 10, amount_main: 830};
+  assert.deepEqual(shareUpdate(had, {head: 'x', month: 'y', amount: 10}), {
+    amount_main: 0,
+  });
+  assert.deepEqual(shareUpdate(had, {...had, amount: 12}), {amount: 12});
+  assert.deepEqual(shareUpdate(had, had), {});
 });

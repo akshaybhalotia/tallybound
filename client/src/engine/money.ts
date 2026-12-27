@@ -24,7 +24,12 @@ import {
 import {clip, NAME_MAX} from '../limits.ts';
 import {allSquare, netDebts} from '../debts.ts';
 import {formatAmount, minorUnits, type Side} from '../money.ts';
-import {shareMonths, type ShareHead, type ShareMonth} from '../home.ts';
+import {
+  shareMonths,
+  sharesOf,
+  type ShareHead,
+  type ShareMonth,
+} from '../home.ts';
 import {
   QUEUE_DAYS,
   queueDay,
@@ -106,6 +111,7 @@ import {
   type UpcomingReminder,
   type WaitingDue,
   type YourSide,
+  shareUpdate,
 } from './shared.ts';
 import {EngineSnapshots} from './snapshots.ts';
 import type {Engine} from '../engine.ts';
@@ -1399,27 +1405,12 @@ export abstract class EngineMoney extends EngineSnapshots {
     if (this.shared.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const all = this.homeShares(home, today);
-    const myMain = readers.optStr(ps.record()?.currency);
-    const mine = all.shares.flatMap(m => {
-      const s = m.byMember.get(this.userHex);
-      // Also give the share in your main currency, at the rate of Home, if
-      // the main currency of Home is your main currency (8b, 19b).
-      const main =
-        m.currency !== myMain && all.main === myMain
-          ? {amount_main: s?.main ?? 0}
-          : {};
-      return s
-        ? [
-            {
-              start: m.start,
-              currency: m.currency,
-              amount: s.amount,
-              heads: s.heads,
-              ...main,
-            },
-          ]
-        : [];
-    });
+    const mine = sharesOf(
+      all.shares,
+      this.userHex,
+      readers.optStr(ps.record()?.currency),
+      all.main
+    );
     const unsent = new Set(
       this.db
         .selectObjects('select entity_id from outbox where workspace_id = ?', [
@@ -1566,14 +1557,7 @@ export abstract class EngineMoney extends EngineSnapshots {
       want.delete(k);
       if (!w) await put('share', c.id, 'delete', {});
       else {
-        const diff = Object.fromEntries(
-          Object.entries(w).filter(
-            ([n, v]) =>
-              n !== 'head' && n !== 'month' && !wire.same(c.fields[n], v)
-          )
-        );
-        if (c.fields.amount_main !== undefined && w.amount_main === undefined)
-          diff.amount_main = 0; // a field stays after a change sets it
+        const diff = shareUpdate(c.fields, w);
         if (Object.keys(diff).length) await put('share', c.id, 'update', diff);
       }
     }
@@ -3705,12 +3689,10 @@ export abstract class EngineMoney extends EngineSnapshots {
     const {gone} = await this.undoView(hex, importId);
     const id = wire.fromHex(importId);
     this.enqueue(ws, id, [
-      ...gone.map((k): [string, Bytes, string, wire.Fields] => [
-        k.split(':')[0],
-        wire.fromHex(k.split(':')[1]),
-        'delete',
-        {},
-      ]),
+      ...gone.map((k): [string, Bytes, string, wire.Fields] => {
+        const [type, key] = k.split(':');
+        return [type, wire.fromHex(key), 'delete', {}];
+      }),
       ['import', id, 'update', {undone: gone.length}],
     ]);
     return {undone: gone.length, done: await this.drain(hex)};
