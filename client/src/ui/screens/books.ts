@@ -19,6 +19,7 @@ import {
   offline,
   screenState,
   sentence,
+  loadKeyed,
 } from '../util.ts';
 import {loadStickers, sticker} from '../stickers.ts';
 import {
@@ -147,7 +148,7 @@ type State = {
   debts?: Result<'debts'>;
   sharingFor?: string | null;
   sharing?: Sharing[];
-  entriesFor?: string;
+  entriesFor?: {key?: string};
   entries?: Entry[];
   loaded?: number;
 };
@@ -755,19 +756,13 @@ function entriesOf(
   id: string
 ): {entries: Entry[]; days: Map<string, Entry[]>} {
   const v = state(app);
-  if (v.entriesFor !== `${id}:${app.generation}`) {
-    v.entriesFor = `${id}:${app.generation}`;
-    void call('accountEntries', app.current, id).then(
-      rows => {
-        v.entries = rows;
-        app.requestUpdate();
-      },
-      (e: unknown) => {
-        app.error = sentence(e);
-        app.requestUpdate();
-      }
-    );
-  }
+  loadKeyed(
+    app,
+    (v.entriesFor ??= {}),
+    id,
+    () => call('accountEntries', app.current, id),
+    rows => (v.entries = rows)
+  );
   const entries = v.entries ?? [];
   const days = new Map<string, Entry[]>();
   for (const e of entries)

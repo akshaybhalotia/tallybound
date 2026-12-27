@@ -16,6 +16,7 @@ import {
   offline,
   screenState,
   sentence,
+  loadKeyed,
 } from '../util.ts';
 import {isoDay, localDay, monthOf, monthWord, pct} from '../words.ts';
 import {
@@ -45,7 +46,7 @@ type State = {
   loaded?: number;
   list?: Drafts;
   budget?: Result<'budget'>;
-  draftKey?: string;
+  draftKey?: {key?: string};
   draft?: Draft;
   only?: boolean;
   opened?: string;
@@ -311,19 +312,13 @@ function loadDraft(
   against: string | null = null
 ): Draft | undefined {
   const v = state(app);
-  if (v.draftKey !== `${id}:${against}:${app.generation}`) {
-    v.draftKey = `${id}:${against}:${app.generation}`;
-    void call('draft', app.current, id, against, localDay()).then(
-      d => {
-        v.draft = d;
-        app.requestUpdate();
-      },
-      (e: unknown) => {
-        app.error = sentence(e);
-        app.requestUpdate();
-      }
-    );
-  }
+  loadKeyed(
+    app,
+    (v.draftKey ??= {}),
+    `${id}:${against}`,
+    () => call('draft', app.current, id, against, localDay()),
+    d => (v.draft = d)
+  );
   return v.draft?.id === id ? v.draft : undefined;
 }
 

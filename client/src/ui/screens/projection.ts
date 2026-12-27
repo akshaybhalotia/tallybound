@@ -7,7 +7,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
-import {call, error, screenState, sentence} from '../util.ts';
+import {call, error, loadKeyed, screenState} from '../util.ts';
 import {localDay, monthWord, pct} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {NAME_MAX, SHARES} from '../../content.ts';
@@ -97,20 +97,7 @@ function load<T>(
   get: () => Promise<T>,
   put: (x: T) => void
 ): void {
-  const v = state(app);
-  if (v.key !== `${key}:${app.generation}`) {
-    v.key = `${key}:${app.generation}`;
-    void get().then(
-      x => {
-        put(x);
-        app.requestUpdate();
-      },
-      (e: unknown) => {
-        app.error = sentence(e);
-        app.requestUpdate();
-      }
-    );
-  }
+  loadKeyed(app, state(app), key, get, put);
 }
 
 /**
