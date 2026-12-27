@@ -16,6 +16,7 @@ import {
   RULES_VERSION,
   sideAmount,
   contentProblem,
+  type Context,
   accountsNamed,
   effects,
   memberAccountClosed,
@@ -3279,46 +3280,38 @@ export abstract class EngineMoney extends EngineSnapshots {
     const ws = await this.ws(hex);
     const id = f.newId();
     const rows = importPlan.entries.length + importPlan.joins.length;
+    const record = {accounts: importPlan.accounts.map(wire.fromHex), rows};
     // Check each transfer before the save starts. If the rules refused a
     // transfer later, its joined entry could stay deleted, with no entry in
-    // its place (review A.3). The check does not include the import, because
-    // the import is not written yet. The other checks are the same.
+    // its place (review A.3). The context has the import as the outbox will
+    // write it first, so each transfer gets the same check as when it is sent
+    // (review C.1.18).
+    const base = ws.context();
+    const ctx: Context = {
+      ...base,
+      importRec: x => (wire.equal(x, id) ? record : base.importRec(x)),
+    };
     for (const t of [
       ...importPlan.entries.filter(e => e.type === 'transfer'),
       ...importPlan.joins,
     ]) {
-      /**
-       * Check the fields of a new transfer with the rules of the client.
-       *
-       * @param x - The fields of the transfer.
-       * @returns The problem, or null if there is no problem.
-       */
-      const check = (x: wire.Fields) =>
-        contentProblem(
-          ws.hex,
-          'transfer',
-          wire.hex(f.newId()),
-          'create',
-          x,
-          {exists: false, deleted: false, fields: undefined},
-          RULES_VERSION,
-          ws.context()
-        );
-      // A transfer of an import does not need an amount in the main currency
-      // (version 24). Thus the check accepts a transfer that has only that
-      // problem.
-      const problem =
-        check(idsIn(t.fields)) && check({...idsIn(t.fields), amount_main: 1});
+      const problem = contentProblem(
+        ws.hex,
+        'transfer',
+        wire.hex(f.newId()),
+        'create',
+        {...idsIn(t.fields), import: id},
+        {exists: false, deleted: false, fields: undefined},
+        RULES_VERSION,
+        ctx
+      );
       if (problem)
         throw new Fault('transfer_rows', {
           date: readers.str(t.fields.date),
           problem,
         });
     }
-    this.toOutbox(ws, 'import', id, 'create', {
-      accounts: importPlan.accounts.map(wire.fromHex),
-      rows,
-    });
+    this.toOutbox(ws, 'import', id, 'create', record);
     const changes: Array<[string, Bytes, string, wire.Fields]> = [
       ...importPlan.entries.map((e): [string, Bytes, string, wire.Fields] => [
         entryType(e.type),
