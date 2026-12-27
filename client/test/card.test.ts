@@ -3,6 +3,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
+  cardStatusOf,
   dueFor,
   isStatementDate,
   statementAfter,
@@ -45,5 +46,47 @@ test("a card's statements: the latest on or before a day, and those between two 
     '2026-11-15',
     '2026-12-15',
     '2027-01-15',
+  ]);
+});
+
+test('the statements of a card: what it owed, what was paid, and the earlier ones (review C.1.14)', () => {
+  const card = {
+    statement_day: 10,
+    due_day: 25,
+    opened: '2026-01-01',
+    opening: 0,
+  };
+  assert.deepEqual(
+    cardStatusOf(
+      {...card, opened: '2026-03-15'},
+      [],
+      () => undefined,
+      '2026-03-20'
+    ),
+    {
+      next: '2026-04-10',
+    }
+  );
+  const flows = [
+    {date: '2026-01-05', n: -300, transfer: false},
+    {date: '2026-02-05', n: -200, transfer: false},
+    {date: '2026-02-12', n: 100, transfer: true},
+    {date: '2026-02-13', n: 50, transfer: false},
+  ];
+  const s = cardStatusOf(
+    card,
+    flows,
+    d => (d === '2026-02-10' ? 20 : undefined),
+    '2026-02-20'
+  );
+  assert.equal(s.statement, '2026-02-10');
+  assert.equal(s.owed, 500);
+  assert.equal(s.paid, 100, 'a refund is not a payment');
+  assert.equal(s.left, 400);
+  assert.equal(s.minimum, 20);
+  assert.equal(s.due, '2026-02-25');
+  assert.equal(s.next, '2026-03-10');
+  assert.deepEqual(s.earlier, [
+    {date: '2026-01-10', owed: 300, minimum: undefined, due: '2026-01-25'},
   ]);
 });

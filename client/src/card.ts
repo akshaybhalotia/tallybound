@@ -146,3 +146,95 @@ export function statementsBetween(
     if (s >= from) out.push(s);
   return out;
 }
+
+// A change to the balance of a card: its date, the amount (above zero pays
+// the card), and if it is a transfer.
+export type CardFlow = {date: string; n: number; transfer: boolean};
+
+// One statement of a card.
+export type Statement = {
+  date: string;
+  owed: number;
+  minimum: number | undefined;
+  due: string;
+};
+
+// The latest statement of a card.
+type Latest = {
+  statement: string;
+  owed: number;
+  paid: number;
+  left: number;
+  minimum: number | undefined;
+  due: string;
+  next: string;
+  earlier: Statement[];
+};
+// The latest statement, or only the date of the first statement.
+export type CardStatus =
+  | Latest
+  | ({next: string} & {[K in Exclude<keyof Latest, 'next'>]?: undefined});
+
+/**
+ * Calculate the latest statement of a card and the earlier statements (2b).
+ *
+ * Before the first statement, it tells only the date of that statement.
+ *
+ * @param a - The card: its days, the date it opened, and its opening balance.
+ * @param a.opened - The date the card opened.
+ * @param a.opening - The opening balance.
+ * @param flows - The changes to the balance of the card.
+ * @param minimumOf - The minimum that the user typed for a statement date.
+ * @param today - The date of today.
+ * @returns The latest statement and up to 11 earlier statements, newest
+ *   first, or only the date of the first statement.
+ */
+export function cardStatusOf(
+  a: CardDays & {opened: string; opening: number},
+  flows: CardFlow[],
+  minimumOf: (day: string) => number | undefined,
+  today: string
+): CardStatus {
+  const latest = statementOn(a, today);
+  if (latest < a.opened)
+    return {
+      next: statementsBetween(a, a.opened, statementAfter(a, a.opened))[0],
+    };
+  /**
+   * Calculate what the card owed at the end of a day.
+   *
+   * @param day - The date.
+   * @returns The amount, 0 or more.
+   */
+  const owedAt = (day: string) =>
+    Math.max(
+      0,
+      -(
+        a.opening +
+        flows.filter(x => x.date <= day).reduce((s, x) => s + x.n, 0)
+      )
+    );
+  const paid = flows
+    .filter(x => x.transfer && x.n > 0 && x.date > latest)
+    .reduce((s, x) => s + x.n, 0);
+  const owed = owedAt(latest);
+  const earlier = statementsBetween(a, a.opened, latest)
+    .toReversed()
+    .slice(1, 12)
+    .map(day => ({
+      date: day,
+      owed: owedAt(day),
+      minimum: minimumOf(day),
+      due: dueFor(a, day),
+    }));
+  return {
+    statement: latest,
+    owed,
+    paid,
+    left: Math.max(0, owed - paid),
+    minimum: minimumOf(latest),
+    due: dueFor(a, latest),
+    next: statementAfter(a, latest),
+    earlier,
+  };
+}
