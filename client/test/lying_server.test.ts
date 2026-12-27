@@ -20,7 +20,12 @@ import * as readers from '../src/check.ts';
 import {Fault} from '../src/faults.ts';
 import {faultWords, keptWords} from '../src/ui/words.ts';
 
-// Check that an error is a fault whose words match (review C.3.6).
+/**
+ * Make a check that an error is a fault whose words match (review C.3.6).
+ *
+ * @param re - The words to find.
+ * @returns The check, for `assert.rejects`.
+ */
 const said =
   (re: RegExp) =>
   (e: unknown): boolean => {
@@ -616,7 +621,7 @@ test('an invite link to a workspace the server made up', opts, async () => {
   );
   await assert.rejects(
     invitee.device.engine.requestJoin(link),
-    /is not the workspace/
+    said(/is not the workspace/)
   );
 });
 

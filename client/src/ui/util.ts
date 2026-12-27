@@ -240,16 +240,6 @@ export const byLine = (
 };
 
 /**
- * Find the fields that the save of a sheet changes.
- *
- * The function compares the fields with the values that the sheet opened with.
- * No note and "" are the same (review C.2.12).
- *
- * @param fields - The fields to save.
- * @param was - The values that the sheet opened with.
- * @returns The fields that have a different value.
- */
-/**
  * Tell if two values from the engine are the same.
  *
  * The values came from the worker as plain data, with their keys in a fixed
@@ -262,6 +252,16 @@ export const byLine = (
 export const sameJson = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * Find the fields that the save of a sheet changes.
+ *
+ * The function compares the fields with the values that the sheet opened with.
+ * No note and "" are the same (review C.2.12).
+ *
+ * @param fields - The fields to save.
+ * @param was - The values that the sheet opened with.
+ * @returns The fields that have a different value.
+ */
 export const changedFields = <V>(
   fields: Record<string, V>,
   was: Readonly<Record<string, unknown>>

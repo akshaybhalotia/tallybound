@@ -294,6 +294,7 @@ export function stickerHead(h: {
  * @returns The snapshot.
  *   Or null if there is no snapshot, or if its seq, epoch, size, hash or
  *   signature is not valid.
+ * @throws Error if a check fails for a cause other than a malformed value.
  */
 export function readLatest(v: unknown): snap.Latest | null {
   if (!readers.isRec(v)) return null;

@@ -255,17 +255,6 @@ export function weekendsOf(v: unknown): Weekends | undefined {
 }
 
 /**
- * Make the entry that a rule posts on a date.
- *
- * This is the entry of the rule, on the day after a weekend move, with the
- * one-off of that date.
- *
- * @param r - The fields of the rule.
- * @param due - The date.
- * @returns The fields of the entry.
- * @throws Malformed if a field of the rule is not correct.
- */
-/**
  * Give the day of one date of a rule: the day of its own change, or the due
  * date after weekends move it.
  *
@@ -284,6 +273,17 @@ export const ruleDay = (r: Fields, due: string): string => {
   );
 };
 
+/**
+ * Make the entry that a rule posts on a date.
+ *
+ * This is the entry of the rule, on the day after a weekend move, with the
+ * one-off of that date.
+ *
+ * @param r - The fields of the rule.
+ * @param due - The date.
+ * @returns The fields of the entry.
+ * @throws Malformed if a field of the rule is not correct.
+ */
 export const ruleEntry = (r: Fields, due: string): Fields => {
   const once = onceFor(r, due)?.fields;
   return {
