@@ -165,7 +165,7 @@ export const addLabel = (app: App): string =>
  * @throws Malformed if a field has an incorrect type.
  */
 export const meHex = (app: App): string | null =>
-  readers.optStr(app.me?.userId)?.replaceAll('-', '') ?? null;
+  app.me?.userId?.replaceAll('-', '') ?? null;
 
 /**
  * Open the Add list.
