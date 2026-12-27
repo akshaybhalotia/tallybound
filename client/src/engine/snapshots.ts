@@ -214,12 +214,7 @@ export abstract class EngineSnapshots extends EngineCore {
     seen: {maker?: snap.Maker},
     progress: (got: number) => void = () => {}
   ): Promise<{db: Db; now: rules.State}> {
-    const createHash =
-      readers.optBytes(
-        this.db.selectValue('select create_hash from workspaces where id = ?', [
-          ws.id,
-        ])
-      ) ?? null;
+    const createHash = ws.expectedCreateHash;
     // This device found this file bad before. Do not get it again (review A.7).
     const before = this.db.selectValue(
       "select data from snapshot_notes where workspace_id = ? and seq = ? and kind = 'bad'",
@@ -466,9 +461,7 @@ export abstract class EngineSnapshots extends EngineCore {
         action: `${readers.num(r.seq, 'seq')}:${d.madeAt ?? 0}:${readers.str(r.kind, 'kind')}`,
         entity: wire.fromHex(d.device),
       };
-      const to = [...ws.state.members.keys()].filter(
-        id => id !== this.userHex && rules.isEarner(ws.state, id)
-      );
+      const to = this.otherEarners(ws);
       if (
         await this.sendAlerts(
           ws,
@@ -730,12 +723,7 @@ export abstract class EngineSnapshots extends EngineCore {
     onto?: Workspace,
     log: LogCache = {entries: [], keys: []}
   ): Promise<Workspace | null> {
-    const createHash =
-      readers.optBytes(
-        this.db.selectValue('select create_hash from workspaces where id = ?', [
-          ws.id,
-        ])
-      ) ?? null;
+    const createHash = ws.expectedCreateHash;
     let copy: Workspace | null = null;
     try {
       copy = onto ?? new Workspace(ws.id, db, createHash);
