@@ -9,7 +9,6 @@ import {
   PLAN_KEYS,
   PLAN_NONE,
   RULES_VERSION,
-  contentProblem,
   effects,
   emiInterest,
   foldHoldings,
@@ -19,6 +18,7 @@ import {
   type Existing,
 } from '../src/content.ts';
 import * as wire from '../src/wire.ts';
+import {recorded as contentProblem} from './content_record.ts';
 import type {Fields} from '../src/wire.ts';
 import {GROUPS as COLOUR_NAMES} from '../src/ui/colours.ts';
 

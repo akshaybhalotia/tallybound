@@ -3548,8 +3548,8 @@ export class Engine {
             wire.fromHex(hex),
             w.kind,
             // A custom role starts with no saved copy.
-            // The first sync saves the copy if the role writes.
-            ['earner', 'spender'].includes(w.role) ? 1 : 0,
+            // The first sync saves the copy if the role writes (review C.2.4).
+            rules.writesWith(rules.ROLE_PRESETS.get(w.role) ?? []) ? 1 : 0,
             readers.opt(readers.bytes)(joining?.create_hash) ?? null,
           ],
         });
@@ -5143,6 +5143,8 @@ export class Engine {
   // This device makes one snapshot at a time (Q2).
   private snapshotting: Promise<void> = Promise.resolve();
   private snapshotQueued = new Set<string>();
+  // The snapshot limit of the server, from its last answer (review C.2.5).
+  private snapshotLimit = snap.MAX_BYTES;
   // The workspaces that the engine rebuilds from the full log
   // ("verify this workspace").
   private replayAll = new Set<string>();
@@ -5252,10 +5254,12 @@ export class Engine {
   ): Promise<snap.Latest | null> {
     const q = atMost === undefined ? '' : `?at_most=${atMost}`;
     return readLatest(
-      await this.get(`workspaces/${uuid(ws.id)}/snapshots${q}`).then(
-        r => r.snapshot,
-        quietly
-      )
+      await this.get(`workspaces/${uuid(ws.id)}/snapshots${q}`).then(r => {
+        // The server says its limit (review C.2.5).
+        if (typeof r.max_bytes === 'number' && r.max_bytes > 0)
+          this.snapshotLimit = r.max_bytes;
+        return r.snapshot;
+      }, quietly)
     );
   }
 
@@ -6152,18 +6156,24 @@ export class Engine {
       }
     }
     const bytes = this.storage.bytesOf(ws.db);
-    // Do not seal a copy that is too large (review C.4.11).
-    const sealed =
-      bytes.length > snap.MAX_BYTES
-        ? bytes
-        : snap.seal(bytes, key, ws.id, seq, epoch);
-    if (sealed.length > snap.MAX_BYTES) {
-      // Keep one note, and try again in one week (Q3).
+    const limit = Math.min(snap.MAX_BYTES, this.snapshotLimit);
+    /**
+     * Keep one note that the copy is too large, and try again in one week (Q3).
+     *
+     * @param size - The size of the sealed copy.
+     */
+    const tooBig = (size: number) => {
       this.db.exec({
         sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'too_big', ?, ?, 1)",
-        bind: [ws.id, JSON.stringify({size: sealed.length, seq}), Date.now()],
+        bind: [ws.id, JSON.stringify({size, seq}), Date.now()],
       });
       done();
+    };
+    // Do not seal a copy that is too large (review C.4.11).
+    const sealed =
+      bytes.length > limit ? bytes : snap.seal(bytes, key, ws.id, seq, epoch);
+    if (sealed.length > limit) {
+      tooBig(sealed.length);
       return;
     }
     const signature = snap.signature(
@@ -6183,6 +6193,11 @@ export class Engine {
         })
       );
     } catch (e) {
+      // The server's limit is lower than this copy (review C.2.5).
+      if (e instanceof ApiError && e.code === 'too_big') {
+        tooBig(sealed.length);
+        return;
+      }
       // The server has a snapshot at this seq or a later one: wait a week.
       if (!(e instanceof ApiError && e.code === 'stale_snapshot')) throw e;
     }

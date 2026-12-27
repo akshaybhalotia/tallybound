@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",
+    "vectors": "TALLYBOUND_RECORD_CONTENT=../spec/vectors/content-v1.json node --test test/content.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "build": "node build.ts",
     "gallery": "node build.ts --serve"

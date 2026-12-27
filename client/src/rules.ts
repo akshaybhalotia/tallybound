@@ -165,7 +165,17 @@ export function scopes(state: State, userId: string): Set<string> {
  * @returns True if the member has a scope other than `export:create`.
  */
 export const writes = (state: State, userId: string): boolean =>
-  [...scopes(state, userId)].some(x => x !== 'export:create');
+  writesWith(scopes(state, userId));
+
+/**
+ * Tell if a set of scopes writes to a workspace. The rule vectors pin this for
+ * each preset role (review C.2.4).
+ *
+ * @param s - The scopes.
+ * @returns True if a scope other than export:create is in the set.
+ */
+export const writesWith = (s: Iterable<string>): boolean =>
+  [...s].some(x => x !== 'export:create');
 
 // Version 17: a recurring rule is for each member who can add an entry that a
 // rule can make. An occurrence that waits for a yes is also for these members.

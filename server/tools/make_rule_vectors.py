@@ -1251,6 +1251,18 @@ def main():
         # and rules of the client cannot become different from the server
         # (review C.2.1).
         "derived_scopes": {t: list(x) for t, x in projection.DERIVED.items()},
+        # Write which scopes write to a workspace. A member who writes keeps a
+        # saved copy and sends snapshots (review C.2.4).
+        "writes": [
+            {"scopes": sorted(scopes), "writes": projection.writes_with(scopes)}
+            for scopes in [
+                *projection.ROLE_PRESETS.values(),
+                set(),
+                {"export:create"},
+                {"console:create"},
+                {"view:create", "export:create"},
+            ]
+        ],
         "codes": CODES,
         "format": "tallybound rule vectors v1",
         "note": (
