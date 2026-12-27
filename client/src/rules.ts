@@ -43,6 +43,8 @@ const SCOPE = /^[a-z][a-z_]{0,31}:(create|update|delete)$/;
  */
 export class Invalid extends Error {
   code: string;
+  // The position of the control entry, if a replay found it.
+  seq?: number;
   /**
    * Make the error.
    *
@@ -422,6 +424,74 @@ function decodeOrMalformed(data: Bytes): wire.Fields {
 }
 
 // --- control entries ---------------------------------------------------------
+
+export type ControlEntry = {seq: number; body: Bytes; signature: Bytes};
+
+/**
+ * The control entries are valid, but of a different workspace.
+ *
+ * `which` is `id` if the workspace ID is different, or `create` if the hash
+ * of the `create` entry is different (an invite link names it).
+ */
+export class OtherWorkspace extends Error {
+  which: 'id' | 'create';
+  /**
+   * Make the error.
+   *
+   * @param which - The value that is different.
+   */
+  constructor(which: 'id' | 'create') {
+    super(`the control entries are of another workspace (${which})`);
+    this.which = which;
+  }
+}
+
+/**
+ * Apply control entries in order, and check that they are of one workspace.
+ *
+ * This is the one replay of control entries for the log, a snapshot and an
+ * invite (review C.2.2). The check of the workspace runs at the `create`
+ * entry.
+ *
+ * @param entries - The entries, in order of `seq`.
+ * @param expect - The workspace ID and the hash of the `create` entry that
+ *   the entries must have. A null value is not checked.
+ * @param state - The state before the first entry.
+ * @param each - Called after each entry, with the entry and the state before
+ *   it.
+ * @returns The state after the last entry.
+ * @throws Invalid if the protocol does not allow an entry.
+ * @throws OtherWorkspace if the entries are of a different workspace.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export function replayControl(
+  entries: Iterable<ControlEntry>,
+  expect: {workspaceId?: Bytes | null; createHash?: Bytes | null},
+  state: State = emptyState(),
+  each?: (e: ControlEntry, before: State) => void
+): State {
+  for (const e of entries) {
+    let next: State;
+    try {
+      next = applyControl(state, e.body, e.signature, e.seq);
+    } catch (err) {
+      if (err instanceof Invalid) err.seq = e.seq;
+      throw err;
+    }
+    if (!state.createHash && next.createHash) {
+      if (expect.createHash && !wire.equal(next.createHash, expect.createHash))
+        throw new OtherWorkspace('create');
+      if (
+        expect.workspaceId &&
+        !wire.equal(next.workspaceId, expect.workspaceId)
+      )
+        throw new OtherWorkspace('id');
+    }
+    each?.(e, state);
+    state = next;
+  }
+  return state;
+}
 
 /**
  * Apply one control entry at position `seq`.
