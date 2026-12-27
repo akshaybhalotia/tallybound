@@ -5,6 +5,7 @@
 // goes to. The screen shows up to 3 scenarios next to the budget as it is
 // now (15a, and 5a–8a in PR 3).
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import {call, error, screenState, sentence} from '../util.ts';
@@ -77,7 +78,7 @@ const money = (units: number, c: {currency: string; minor: number}) =>
  * @returns The percentage, as text, for example "12.5%".
  */
 const pct = (part: number) =>
-  `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
+  `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 /**
  * Show the live value with a line through it, if it is different.
  *

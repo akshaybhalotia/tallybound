@@ -4,6 +4,7 @@
 // account. Other sheets select a currency and set the main currency of the
 // workspace.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
@@ -781,7 +782,7 @@ function entriesOf(
  * @returns The list.
  */
 const list = (names: string[]) =>
-  new Intl.ListFormat('en-GB', {type: 'conjunction'}).format(names);
+  new Intl.ListFormat(LOCALE, {type: 'conjunction'}).format(names);
 
 /**
  * Show the page of the account of a member, in Home (build.md, Step 2).

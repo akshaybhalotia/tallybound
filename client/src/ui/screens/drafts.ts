@@ -5,6 +5,7 @@
 // This file also holds the screens that compare drafts, and the sheet that
 // makes a draft live (13a).
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
 import type * as wire from '../../wire.ts';
@@ -70,7 +71,7 @@ const money = (units: number, c: Unit) =>
  * @returns The percent as text, for example "12.5%".
  */
 const pct = (part: number) =>
-  `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
+  `${(part / 100).toLocaleString(LOCALE, {maximumFractionDigits: 2})}%`;
 /**
  * Write the local day of a time.
  *

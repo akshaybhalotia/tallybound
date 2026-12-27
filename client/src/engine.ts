@@ -4,6 +4,7 @@
 // (protocol.md).
 
 import * as wire from './wire.ts';
+import {monthLong, monthYear, shortDay} from './dates.ts';
 import * as rules from './rules.ts';
 import * as f from './formats.ts';
 import {Api, ApiError, type Json} from './api.ts';
@@ -4136,10 +4137,7 @@ export class Engine {
           name,
           maker,
           madeAt
-            ? new Date(madeAt).toLocaleDateString('en-GB', {
-                day: 'numeric',
-                month: 'short',
-              })
+            ? shortDay(madeAt)
             : null,
           differed
         ),
@@ -9319,11 +9317,9 @@ export class Engine {
           text: `${name === 'your data' ? 'Your data' : name}: exported this month`,
           path: '/settings/backups',
         };
-      const month = new Date(`${d.due}T12:00:00`).toLocaleDateString('en-GB', {
-        month: 'long',
-      });
+      const month = monthLong(d.due);
       return {
-        text: `Export ${name}: ${month} started${xs.length ? `. Last export ${new Date(`${xs.at(-1)}T12:00:00`).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}` : ''}`,
+        text: `Export ${name}: ${month} started${xs.length ? `. Last export ${shortDay(xs.at(-1)!)}` : ''}`,
         path: '/settings/export',
       };
     }
@@ -10826,11 +10822,7 @@ export class Engine {
       );
     for (const m of this.modelsIn(ws)) {
       const ym = monthName(m.from, now);
-      const word = new Date(
-        +ym.slice(0, 4),
-        +ym.slice(5, 7) - 1,
-        1
-      ).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+      const word = monthYear(ym);
       if (monthStart(m.from, next) !== m.from)
         throw new Error(
           `${m.reason} is live from ${word}: its month would move. Change the day from a month after it.`

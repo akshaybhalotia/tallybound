@@ -4,6 +4,7 @@
 // gives the names and the amount, with their formats already applied.
 
 import {readDaySet, readEarly} from './months.ts';
+import {monthLong, shortDay} from './dates.ts';
 import * as readers from './check.ts';
 
 export type PaidFrom = {
@@ -110,11 +111,7 @@ export function modelText(
   changes: number,
   month: string
 ): string {
-  const name = new Date(
-    +month.slice(0, 4),
-    +month.slice(5, 7) - 1,
-    1
-  ).toLocaleDateString('en-GB', {month: 'long'});
+  const name = monthLong(month);
   return `${by} made ${reason} live: ${changes} ${changes === 1 ? 'change' : 'changes'} from ${name}`;
 }
 
@@ -130,11 +127,7 @@ type DayFields = {days?: unknown; early?: unknown};
  * @param ym - The month, as "YYYY-MM".
  * @returns The full name of the month, for example "January".
  */
-const monthWord = (ym: string) =>
-  new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(
-    'en-GB',
-    {month: 'long'}
-  );
+const monthWord = (ym: string) => monthLong(ym);
 /**
  * Write a day as an ordinal number.
  *
@@ -188,7 +181,7 @@ export function dayChange(before: DayFields, after: DayFields): string | null {
   ];
   const added = e1.find(x => !e0.some(y => y.month === x.month));
   if (added)
-    return `started ${monthWord(added.month)} early, on ${new Date(`${added.on}T00:00:00`).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}`;
+    return `started ${monthWord(added.month)} early, on ${shortDay(added.on)}`;
   const gone = e0.find(x => !e1.some(y => y.month === x.month));
   if (gone) return `undid ${monthWord(gone.month)}'s early start`;
   const d1 = readers.listOf(after.days ?? [], readDaySet, 'days');

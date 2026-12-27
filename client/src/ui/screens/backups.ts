@@ -1,6 +1,7 @@
 // Exports and backups (step 6, part 3). This file holds the full export of a
 // workspace, the snoozes of the monthly reminder, and the Backups page.
 import {html, nothing, type TemplateResult} from 'lit';
+import {LOCALE} from '../../dates.ts';
 import type {App} from '../app.ts';
 import {call, deviceWord, error, loadKeyed, screenState} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
@@ -19,7 +20,7 @@ const back = html`<a class="back" href="/settings"><ib-icon name="back"></ib-ico
  * @returns The day in short form.
  */
 const shortDay = (d: string) =>
-  new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', {
+  new Date(`${d}T12:00:00`).toLocaleDateString(LOCALE, {
     day: 'numeric',
     month: 'short',
   });
@@ -30,7 +31,7 @@ const shortDay = (d: string) =>
  * @returns The time in short form.
  */
 const when = (ms: number) =>
-  new Date(ms).toLocaleString('en-GB', {
+  new Date(ms).toLocaleString(LOCALE, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -56,7 +57,7 @@ const state = screenState<BackupsState>(() => ({copy: {}}));
  */
 const dayOf = (ms: number | null): string =>
   ms
-    ? new Date(ms).toLocaleDateString('en-GB', {
+    ? new Date(ms).toLocaleDateString(LOCALE, {
         day: 'numeric',
         month: 'short',
       })
@@ -240,10 +241,10 @@ function savedCopy(app: App): TemplateResult {
   const server = c.unknown
     ? 'Not known while offline'
     : c.latest
-      ? `Up to ${dayOf(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString('en-GB')}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ''}`
+      ? `Up to ${dayOf(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString(LOCALE)}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ''}`
       : 'None yet';
   const mine = c.startedFrom
-    ? `Started from the one of ${dayOf(c.startedFrom.madeAt) || `change ${c.startedFrom.seq.toLocaleString('en-GB')}`}`
+    ? `Started from the one of ${dayOf(c.startedFrom.madeAt) || `change ${c.startedFrom.seq.toLocaleString(LOCALE)}`}`
     : 'Built from the log';
   return html`<p class="day">Saved copy</p>
     <div class="group">

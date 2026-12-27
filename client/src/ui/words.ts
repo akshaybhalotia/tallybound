@@ -4,6 +4,7 @@
 // The file holds the words for codes and dates, the check of the recovery
 // code, the descriptions of roles, and the names of devices.
 import {currencyName, formatAmount} from '../money.ts';
+import {LOCALE} from '../dates.ts';
 import {
   fixedMonth,
   localDay,
@@ -31,8 +32,8 @@ export function sentence(e: unknown): string {
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
-const DAY = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short'});
-const DAY_YEAR = new Intl.DateTimeFormat('en-GB', {
+const DAY = new Intl.DateTimeFormat(LOCALE, {day: 'numeric', month: 'short'});
+const DAY_YEAR = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
@@ -243,7 +244,7 @@ export function since(iso: string, now = Date.now()): string {
   if (minutes < 1) return 'just now';
   if (minutes === 1) return '1 minute ago';
   if (minutes < 60) return `${minutes} minutes ago`;
-  return `at ${new Date(iso).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}`;
+  return `at ${new Date(iso).toLocaleTimeString(LOCALE, {hour: '2-digit', minute: '2-digit'})}`;
 }
 
 /**
@@ -491,7 +492,7 @@ export const checkWords = (
   name: string,
   c: {done: number; total: number}
 ): string =>
-  `Checking ${name}: ${c.done.toLocaleString('en-GB')} of ${c.total.toLocaleString('en-GB')} changes replayed`;
+  `Checking ${name}: ${c.done.toLocaleString(LOCALE)} of ${c.total.toLocaleString(LOCALE)} changes replayed`;
 /** A difference that a check found between a saved copy and the log. */
 export type DifferedNotice = {
   seq?: number;
@@ -565,16 +566,16 @@ export function checkResultWords(result: string): string {
  */
 export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'log')
-    return `The server's log was different from the log that this device checked, from change ${(n.seq ?? 0).toLocaleString('en-GB')}, on ${day(n.at ?? 0)}. This device kept its copy, and told the other earners. No member is the cause.`;
+    return `The server's log was different from the log that this device checked, from change ${(n.seq ?? 0).toLocaleString(LOCALE)}, on ${day(n.at ?? 0)}. This device kept its copy, and told the other earners. No member is the cause.`;
   if (n.kind === 'bad' && !n.maker)
-    return `The server's saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
+    return `The server's saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
   if (n.kind === 'differed')
     return n.seq
-      ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} was different from the log when this device checked it on ${day(n.at ?? 0)}.`
+      ? `The saved copy up to change ${n.seq.toLocaleString(LOCALE)}${n.maker ? `, made by ${n.maker},` : ''} was different from the log when this device checked it on ${day(n.at ?? 0)}.`
       : `This device's copy was different from the log when the device checked it on ${day(n.at ?? 0)}. The device then rebuilt its copy from the log.`;
   if (n.kind === 'too_big')
     return `This device's saved copy, ${mb(n.size ?? 0)} MB, is more than the server's limit of 200 MB, so the device did not upload it. It tries again in 7 days. Until then, new devices replay the log.`;
-  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
+  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString(LOCALE)}${n.maker ? `, made by ${n.maker},` : ''} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
 }
 
 // --- notifications -------------------------------------------------------------------------------------------------
@@ -917,7 +918,7 @@ export {localDay};
  */
 const tail = (s: string): string => s.slice(s.indexOf(' '));
 
-const LIST = new Intl.ListFormat('en-GB', {type: 'conjunction'});
+const LIST = new Intl.ListFormat(LOCALE, {type: 'conjunction'});
 /**
  * Write the days when an item came in.
  *
@@ -1052,7 +1053,7 @@ export function toReconcile<A extends ReconcileState>(
  */
 export const monthOf = (iso: string): string =>
   new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString(
-    'en-GB',
+    LOCALE,
     {month: 'long', year: 'numeric'}
   );
 
@@ -1127,7 +1128,7 @@ export function monthWord(ym: string, today = localDay()): string {
   return away >= 12
     ? monthOf(ym)
     : new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(
-        'en-GB',
+        LOCALE,
         {month: 'long'}
       );
 }
