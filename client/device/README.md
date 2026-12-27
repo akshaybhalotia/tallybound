@@ -6,7 +6,7 @@ of Safari on this Mac cannot control at this time. It uses Web Inspector through
 alternative to WebDriver.
 
 ```sh
-bin/device tests              # the Node tests (unit and engine), in the phone's Safari
+bin/device tests              # the Node tests (unit and engine), in the phone's Safari, not the tests of client/tools/
 bin/device tests money,wire   # some files; a third argument filters test names
 bin/device browser            # the browser tests, with the phone as the first person
 bin/device check argon        # Argon2id's time and memory ceiling on the phone

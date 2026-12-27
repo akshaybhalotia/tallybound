@@ -573,51 +573,58 @@ test("a change that didn't count: a month's leftover, and a change to the worksp
   );
 });
 
-test('refusals have words for every content type, workspace setting and code (review C.3.5)', async () => {
-  const {CONTENT_TYPES, WORKSPACE_FIELDS} = await import('../src/content.ts');
-  const {readFileSync} = await import('node:fs');
-  for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
-  for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
-  const {API} = await import('typescript/sync');
-  const {
-    isConditionalExpression,
-    isParenthesizedExpression,
-    isReturnStatement,
-    isStringLiteral,
-  } = await import('typescript/ast');
-  const source = readFileSync(
-    new URL('../src/content.ts', import.meta.url),
-    'utf8'
-  );
-  // Find each code that a rule returns. A code is text that the rule returns
-  // directly, or as a branch of `?:`.
-  const api = new API();
-  const file = api.createSourceFile('content.ts', source);
-  const codes = new Set<string>();
-  /**
-   * Add the codes in an expression that a rule returns.
-   *
-   * @param n - The node of the expression.
-   */
-  const returned = (n: Node): void => {
-    if (isStringLiteral(n) && /^[a-z]+(?:_[a-z]+)*$/.test(n.text))
-      codes.add(n.text);
-    else if (isConditionalExpression(n))
-      [n.whenTrue, n.whenFalse].forEach(returned);
-    else if (isParenthesizedExpression(n)) returned(n.expression);
-  };
-  /**
-   * Find each return statement under a node, and add its codes.
-   *
-   * @param n - The node.
-   */
-  const visit = (n: Node): void => {
-    if (isReturnStatement(n) && n.expression) returned(n.expression);
-    n.forEachChild(visit);
-  };
-  visit(file.sourceFile);
-  file.dispose();
-  api[Symbol.dispose]();
-  assert.ok(codes.size > 30);
-  for (const c of codes) assert.ok(w.worded.code(c), c);
-});
+// The TypeScript compiler needs Node, thus not on a phone (bin/device).
+const NODE_ONLY = {skip: !process.versions.node && 'needs Node'};
+
+test(
+  'refusals have words for every content type, workspace setting and code (review C.3.5)',
+  NODE_ONLY,
+  async () => {
+    const {CONTENT_TYPES, WORKSPACE_FIELDS} = await import('../src/content.ts');
+    const {readFileSync} = await import('node:fs');
+    for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
+    for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
+    const {API} = await import('typescript/sync');
+    const {
+      isConditionalExpression,
+      isParenthesizedExpression,
+      isReturnStatement,
+      isStringLiteral,
+    } = await import('typescript/ast');
+    const source = readFileSync(
+      new URL('../src/content.ts', import.meta.url),
+      'utf8'
+    );
+    // Find each code that a rule returns. A code is text that the rule returns
+    // directly, or as a branch of `?:`.
+    const api = new API();
+    const file = api.createSourceFile('content.ts', source);
+    const codes = new Set<string>();
+    /**
+     * Add the codes in an expression that a rule returns.
+     *
+     * @param n - The node of the expression.
+     */
+    const returned = (n: Node): void => {
+      if (isStringLiteral(n) && /^[a-z]+(?:_[a-z]+)*$/.test(n.text))
+        codes.add(n.text);
+      else if (isConditionalExpression(n))
+        [n.whenTrue, n.whenFalse].forEach(returned);
+      else if (isParenthesizedExpression(n)) returned(n.expression);
+    };
+    /**
+     * Find each return statement under a node, and add its codes.
+     *
+     * @param n - The node.
+     */
+    const visit = (n: Node): void => {
+      if (isReturnStatement(n) && n.expression) returned(n.expression);
+      n.forEachChild(visit);
+    };
+    visit(file.sourceFile);
+    file.dispose();
+    api[Symbol.dispose]();
+    assert.ok(codes.size > 30);
+    for (const c of codes) assert.ok(w.worded.code(c), c);
+  }
+);
