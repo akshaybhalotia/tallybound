@@ -326,6 +326,34 @@ With this procedure, you can control the time of the alert:
 
 [protocol.md](./protocol.md) gives the design of notifications and of the replay guard.
 
+### The private file system
+
+If Safari refuses the private file system, the app keeps the data only in memory. The app operates, but a new load
+removes the data. To make sure that Safari keeps the data:
+
+1. In Safari, sign up. Then, in Web Inspector, make sure that `navigator.storage.getDirectory()` has files.
+2. Stop the test server: `docker rm -f tallybound-device-proxy`.
+3. Load the page again. The app must open offline, with the data of the workspace.
+4. Start the test server again.
+
+### The size of a push payload
+
+The largest reminder has `MAX_SEALED` sealed bytes. The push services accept 4096 bytes after the encryption. The
+server test `PushSizeTests` makes sure that the largest reminder fits. To check it in a real browser, add a reminder
+with `MAX_SEALED` random bytes for a user, then run `send_due_reminders`. The browser shows the general text, because
+it cannot open random bytes.
+
+### Browsers on the Mac
+
+The test server of `bin/device` also operates in the browsers of the Mac, at the same `.local` address:
+
+- **The Mac must trust the local CA:** run `mkcert -install` one time. To remove the trust, run `mkcert -uninstall`.
+- **Firefox** must use the CA of the Mac: set `security.enterprise_roots.enabled` to `true` in `about:config`.
+- **Brave** sends push only if "Use Google services for push messaging" is on (the preference
+  `brave.gcm.channel_status`). The notification permission must be saved for the site. If a driver gives the
+  permission only for its session, Brave removes the subscription when the first message comes.
+- **Safari** gets notifications in a tab on the Mac. A person must click **Start** and **Allow**, as on a phone.
+
 ### Passkeys and Private tabs
 
 Do these checks by hand:

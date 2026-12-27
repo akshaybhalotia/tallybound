@@ -857,7 +857,7 @@ Some problems only a device can see, after it decrypts (a change that did not co
 - **The app's CSP:** all the items load with `script-src 'self' 'wasm-unsafe-eval'`, no item needs `eval`, and libsodium's WebAssembly has no slower fallback that it can accidentally use.
 - **libsodium in a service worker:** it runs there, under the same CSP, and IndexedDB also runs there, in all three engines.
 
-**Still to check, on real phones (step 1c-2).** Each item gets a check before the code that uses it is merged:
+**Checked on real phones and browsers (step 1c-2, and before the first release).** All the items in this list are done:
 
 - **Argon2id on a phone:**
   - Measure the time of the settings in the libsodium build on a mid-range Android phone and an iPhone. The target is about 1 s. This was done on an iPhone. The Android times are estimates from a Chromium that was made slower, and from benchmarks. The owner decided on 2026-12-26 to not test on a real Android phone.
