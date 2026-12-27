@@ -1,7 +1,7 @@
 // The tests of the moves in the fifth review's ninth pull request.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {nowRows} from '../src/engine/shared.ts';
+import {nowRows, type Place} from '../src/engine/shared.ts';
 import {pctField, pctIn} from '../src/ui/words.ts';
 import {overUnder, type Totals} from '../src/analytics.ts';
 import {addDays, dayNumber} from '../src/months.ts';
@@ -9,18 +9,18 @@ import {daysApart} from '../src/statement.ts';
 
 test('nowRows: each place one time, in the first sequence, and what "Now" leaves (C.3.2)', () => {
   const now = {income: 1000, head: {h1: 300, h2: 50}, group: {g1: 200}};
-  const scenarios = [
+  const scenarios: Array<{places: Place[]}> = [
     {
       places: [
-        {kind: 'head' as const, id: 'h1'},
-        {kind: 'account' as const, id: 'a1'},
+        {kind: 'head', id: 'h1'},
+        {kind: 'account', id: 'a1'},
       ],
     },
     {
       places: [
-        {kind: 'group' as const, id: 'g1'},
-        {kind: 'head' as const, id: 'h1'},
-        {kind: 'head' as const, id: 'h9'},
+        {kind: 'group', id: 'g1'},
+        {kind: 'head', id: 'h1'},
+        {kind: 'head', id: 'h9'},
       ],
     },
   ];
@@ -44,23 +44,24 @@ test('pctIn and pctField: a percent in a form field and back (C.1.2)', () => {
   assert.equal(pctIn(pctField(3333)), 3333);
 });
 
+/**
+ * Make the totals of a month, for the test.
+ *
+ * @param n - The money that monthly heads got.
+ * @returns The totals.
+ */
+const totalsOf = (n: number): Totals => ({
+  got: 0,
+  spent: 0,
+  monthlyGot: n,
+  monthlySpent: n - 10,
+  under: 10,
+  missing: 0,
+});
+
 test('overUnder: the sums by month, by year, and over all of them (C.1.14)', () => {
-  /**
-   * Make the totals of a month, for the test.
-   *
-   * @param n - The money that monthly heads got.
-   * @returns The totals.
-   */
-  const m = (n: number): Totals => ({
-    got: 0,
-    spent: 0,
-    monthlyGot: n,
-    monthlySpent: n - 10,
-    under: 10,
-    missing: 0,
-  });
   const months = ['2026-11', '2026-12', '2027-01'];
-  const t = [m(100), m(200), m(300)];
+  const t = [totalsOf(100), totalsOf(200), totalsOf(300)];
   const byMonth = overUnder(t, months, false);
   assert.deepEqual(
     byMonth.span.map(x => [x.key, x.got]),
