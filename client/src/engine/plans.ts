@@ -127,6 +127,7 @@ import {
   headOut,
   idsOut,
   merged,
+  nowRows,
   placeAmounts,
   placeIn,
   placeOut,
@@ -3571,12 +3572,14 @@ export abstract class EnginePlans extends EngineMoney {
         (created.get(x.id)?.seq ?? Infinity) -
         (created.get(y.id)?.seq ?? Infinity)
     );
+    const {rows, left} = nowRows(now, list);
     return {
       currency: main,
       minor: main ? minorUnits(main) : 2,
       household: ws.state.kind === 'household',
-      now,
+      now: {...now, left},
       scenarios: list,
+      rows,
       heads: b.heads
         .filter(h => h.kind !== HOME_KIND && !h.stopped)
         .map(h => ({id: h.id, name: h.name, group: h.group})),

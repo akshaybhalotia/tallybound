@@ -108,6 +108,35 @@ export function placeAmounts(
 }
 
 /**
+ * Find the places that the scenarios name, and the money that "Now" leaves
+ * for them (review C.3.2).
+ *
+ * @param now - The income now, and what each head and each group gets now.
+ * @param scenarios - The scenarios, in the sequence of the screen.
+ * @returns Each place one time, in the sequence in which it first occurs, and
+ *   the income now less what these places get now. An account gets nothing.
+ */
+export function nowRows<P extends Pick<Place, 'kind' | 'id'>>(
+  now: {
+    income: number;
+    head: Record<string, number>;
+    group: Record<string, number>;
+  },
+  scenarios: Array<{places: P[]}>
+): {rows: P[]; left: number} {
+  const rows = new Map<string, P>();
+  for (const s of scenarios)
+    for (const x of s.places)
+      if (!rows.has(`${x.kind}:${x.id}`)) rows.set(`${x.kind}:${x.id}`, x);
+  const list = [...rows.values()];
+  const given = list.reduce(
+    (t, x) => t + (x.kind === 'account' ? 0 : (now[x.kind][x.id] ?? 0)),
+    0
+  );
+  return {rows: list, left: now.income - given};
+}
+
+/**
  * A change that this device does not write, with the code of the rule.
  *
  * The server uses the same codes.
@@ -1780,6 +1809,7 @@ export type ScenariosView = {
     income: number;
     head: Record<string, number>;
     group: Record<string, number>;
+    left: number;
   };
   scenarios: Array<{
     id: string;
@@ -1797,6 +1827,7 @@ export type ScenariosView = {
     total: number;
     left: number;
   }>;
+  rows: ScenariosView['scenarios'][number]['places'];
   heads: Array<{id: string; name: string; group: string}>;
   groups: Array<{id: string; name: string}>;
   accounts: Array<{id: string; name: string}>;
