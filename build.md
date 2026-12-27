@@ -2175,6 +2175,34 @@ This is an external review of `main` at `6e709b9` (2026-12-27). As for the last 
 - **The header of a statement:** a line of 3 or more words with no number or date comes first, then a line of 2 words, then the widest line.
 - **Tests:** each fix has a test that fails before it, where one is possible. The tests of the snapshot faults and of the log comparison use the engine and a server, thus CI runs them.
 
+### Efficiency (the fifth review's second pull request)
+
+- **C.4.2, every pull dropped every kept result:** a pull now changes the version only of the types whose rows left the outbox. A pull that removes no row changes no version. Only a rollback changes all the versions. Thus the top-ups can skip, and the screens keep their results after a sync that brought nothing.
+- **C.4.1, a save waited for the copies in your books:** the copies into the personal books run after the sync of the household, in their own job for each household. A save does not wait for them. The sync of the personal books after a copy does not wait for its top-ups. The key of `homeShares` stays the `seq` of the two logs, because almost each change of a household is an entry, and entries change the months.
+- **C.4.3, the monthly check:**
+  - Its progress is a separate event (`check`) that only Backups loads again for. Before, each page of the log loaded the open screen again.
+  - It applies the log in parts of 50 entries, with a pause between parts. Thus the calls of the screens run between parts.
+  - It keeps the pages of the log in memory, so the snapshot and the copy catch up with no second download.
+  - The hash of a copy uses `quote()` of SQLite for each row and takes the text in parts of 64 KB, with a pause after each table. The hash of the rebuilt copy is not made again if its `seq` did not move. The copy that the device uses gets its hash with no pause, thus no sync changes it while the hash is made. If a sync moved that copy while the rebuilt copy got its hash, the rebuilt copy catches up again.
+  - It starts one minute after the last save, and only if there was no save in that minute. It does not start while the device saves data or uses a cellular network. A later sync tries again. "Check this workspace" in Backups always starts at once.
+- **C.4.4, a device that was away:** `GET …/snapshots?at_most=<seq>` gives the newest kept snapshot at or before that `seq`. The device starts from it and replays the log after it. Before, it replayed the full log.
+- **C.4.6, repeated uploads:** a device does not upload when the server has a snapshot from the last 7 days under the current epoch. The server refuses an upload at a kept `seq` or before it, with 409 `stale_snapshot`, and the device then waits 7 days. A unique constraint holds one snapshot for each `seq` (migration `workspaces` 0006). The name of the file has the hash of the file, so two uploads at the same `seq` never write the same file.
+- **C.4.7, the memory of Argon2id:** the stretch runs in a worker (`stretch.js`) that stops after the stretch. Thus its 256 MiB goes back to the device. If the worker cannot start, the stretch runs in the engine's worker. If the device does not have the memory, the app says: "This device does not have enough free memory for the password. Close other apps and tabs, then try again".
+- **C.4.8, the Log:** the engine keeps the Log of each copy until the copy, its `seq` or the date changes.
+- **C.4.9, the server:** the state of the control entries is kept for each workspace and its last control entry (256 workspaces in each process). Each incoming entry is decoded one time only.
+- **C.4.10, the pivot:** one map of the first days of the heads, not two lookups for each entry.
+- **C.4.11:** two lists get each item in place, not a new copy for each item. A copy larger than the limit is not sealed before the device finds that it is too large.
+- **The top-ups and the sync (hypothesis in the report):** it was correct. The top-ups pushed the outbox outside the job of the workspace, so a sync could send the same rows at the same time. The push of the top-ups now runs in that job.
+
+**Measured (Node 26 on the Mac, 42,000 rows in `fields`):** the hash of a copy took 129 ms with the old way (JSON for each row) and 43 ms with `quote()` in parts of 64 KB. The other items remove work (requests, replays, rebuilds of kept results) and were not timed.
+
+**Choices made while building (efficiency):**
+
+- **The time with no save before the monthly check is one minute.**
+- **The kept states on the server are 256 for each process.** The key has the signature of the last control entry, in case a transaction that added it did not commit. A test that changes a control entry in place clears the kept states first.
+- **Left out:** one HTTPS connection for all pushes (it needs `requests` as a direct dependency), the queries of the reminders POST, model instances in GET log, and Range requests for snapshots. The GET of the join requests at each save, while an invite is open, also stays.
+
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
