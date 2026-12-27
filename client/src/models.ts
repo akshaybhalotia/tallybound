@@ -6,6 +6,7 @@
 import {PLAN_KEYS} from './content.ts';
 import {fields, fieldsList, type Fields, hex, isFields, same} from './wire.ts';
 import * as readers from './check.ts';
+import {type Day, monthStart} from './months.ts';
 
 export interface Model {
   id: string;
@@ -67,6 +68,27 @@ export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
       depth(a) - depth(b) ||
       a.id.localeCompare(b.id)
   );
+}
+
+/**
+ * Get the models, each from the first day of its month as that day is now.
+ *
+ * A month that started early takes its model with it (16a, PR 4). The
+ * Budget, the What-if page and the Log all use this (review C.3.4).
+ *
+ * @param list - The records of the models, with their IDs.
+ * @param day - The month's day of the workspace now.
+ * @returns The models, in order.
+ * @throws Malformed if a field of a model does not have the correct type.
+ */
+export function modelsFor(
+  list: Array<{id: string; fields: Fields}>,
+  day: Day
+): Model[] {
+  const out = modelsOf(list);
+  return typeof day === 'number'
+    ? out
+    : out.map(m => ({...m, from: monthStart(m.from, day)}));
 }
 
 /**

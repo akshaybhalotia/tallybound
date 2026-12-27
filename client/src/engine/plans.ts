@@ -98,7 +98,7 @@ import {samples, type ConsoleTable} from '../sqldocs.ts';
 import {
   headWithModels,
   modelAt,
-  modelsOf,
+  modelsFor,
   PLAN_KEYS,
   planAt,
   workspaceWithModels,
@@ -570,13 +570,10 @@ export abstract class EnginePlans extends EngineMoney {
    * @returns The budget models.
    */
   protected modelsIn(ws: Workspace): Model[] {
-    const day = monthDays(ws.record());
-    const list = modelsOf(
-      ws.entities('model').map(e => ({id: wire.hex(e.id), fields: e.fields}))
+    return modelsFor(
+      ws.entities('model').map(e => ({id: wire.hex(e.id), fields: e.fields})),
+      monthDays(ws.record())
     );
-    return typeof day === 'number'
-      ? list
-      : list.map(m => ({...m, from: monthStart(m.from, day)}));
   }
 
   /**
@@ -3412,19 +3409,22 @@ export abstract class EnginePlans extends EngineMoney {
       else {
         const fields = this.modelFields(v, this.draftHeads(ws, draft), false);
         const base = modelAt(all, from);
-        planned = modelsOf([
-          ...ws
-            .entities('model')
-            .map(e => ({id: wire.hex(e.id), fields: e.fields})),
-          {
-            id: 'draft',
-            fields: {
-              ...fields,
-              draft: wire.fromHex(draft),
-              ...(base ? {base: wire.fromHex(base.id)} : {}),
+        planned = modelsFor(
+          [
+            ...ws
+              .entities('model')
+              .map(e => ({id: wire.hex(e.id), fields: e.fields})),
+            {
+              id: 'draft',
+              fields: {
+                ...fields,
+                draft: wire.fromHex(draft),
+                ...(base ? {base: wire.fromHex(base.id)} : {}),
+              },
             },
-          },
-        ]);
+          ],
+          day
+        );
       }
     }
     const starts = [from];
@@ -5293,7 +5293,7 @@ export abstract class EnginePlans extends EngineMoney {
         continue; // Earner plans (4a, 15a) and saved views are not for the Log.
       if (type === 'model') {
         madeLive.push({id: wire.hex(c.entity_id), fields: after});
-        models = modelsOf(madeLive);
+        models = modelsFor(madeLive, day);
         for (const h of Object.keys(wire.fields(after.heads)))
           lastUnder.delete(h);
       }
