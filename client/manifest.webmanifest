@@ -1,7 +1,7 @@
 {
   "name": "Tallybound",
   "short_name": "Tallybound",
-  "description": "A money diary for your household, encrypted on your own devices.",
+  "description": "Give your money a plan, for you or your household, encrypted on your device.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

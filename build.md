@@ -2291,7 +2291,7 @@ The landing page got its approval in step 1, when the app had sign-up and almost
 - **Added:**
   - "What it does": six cards, one for each task that persons come to do (plan the month, log it, share it with the household, accounts, see where it went, reminders). Each card has the icon of its screen.
   - "Yours, and only yours": the three points from the first page, and three more ("No reset that opens your data", "Take it all with you", "Check what's running").
-  - Two more links at the end: "Start your money diary" (only when sign-ups are open) and "I already have an account". Their names are different from the names of the links at the top, thus each name is different from all the other names.
+  - Two more links at the end: "Start your tally" (only when sign-ups are open) and "I already have an account". Their names are different from the names of the links at the top, thus each name is different from all the other names.
 - **The lede** also tells about a budget that you share with the persons that you live with.
 - **Choices made:** the words, which features come first, and the groups. All the claims agree with the CHANGELOG. "Check what's running" uses the update check (#72), thus this change merges after it.
 - **The mock-up page** (`design/mockups/index.html`) continues to show the landing page of step 1. For the screens that we built, the gallery and the app show the correct form.

@@ -217,8 +217,8 @@ function landing(app: App): TemplateResult {
     ${top(html`<a class="link top-link" href="/signin">Sign in</a>`, app.busy)}
     <div class="hero">
       <div>
-        <h1>A money diary for your household</h1>
-        <p class="lede">Plan each month's money into budget heads and log spends as they happen. Share a budget with the people you live with, and see who owes whom. Tallybound encrypts it on your own devices before it gets to this server.</p>
+        <h1>Your household money diary that's bound to balance</h1>
+        <p class="lede">Give your money a plan. Count every budget, bill, spend and loan, for yourself or with the people you live with. Tallybound encrypts it on your device, so even the server cannot read it.</p>
         ${join === nothing ? nothing : html`<div class="actions">${join}</div>`}
       </div>
       <div class="sample" aria-hidden="true">
@@ -237,7 +237,7 @@ function landing(app: App): TemplateResult {
       <h2 class="section" id="yours">Yours, and only yours</h2>
       <div class="grid">${PROMISES.map(([title, text]) => html`<div><h3>${title}</h3><p>${text}</p></div>`)}</div>
     </section>
-    <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your money diary</a>` : nothing}<a class="pill ${app.setup.signups_open ? 'quiet' : ''}" href="/signin">I already have an account</a></div>
+    <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your tally</a>` : nothing}<a class="pill ${app.setup.signups_open ? 'quiet' : ''}" href="/signin">I already have an account</a></div>
     <p class="foot">This copy of Tallybound runs on ${location.host}, set up by whoever owns that address. <a class="link" href="/docs/" target="_blank" rel="noopener">How to use Tallybound</a> · <a class="link" href="https://github.com/akshaybhalotia/tallybound">About Tallybound</a></p>
   </div>`;
 }
