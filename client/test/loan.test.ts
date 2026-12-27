@@ -21,6 +21,12 @@ import {
   plan,
   planStart,
   type Segment,
+  type LoanEntry,
+  loanOf,
+  owedAt,
+  owedBefore,
+  paidOff,
+  unrecorded,
 } from '../src/loan.ts';
 
 /**
@@ -455,4 +461,45 @@ test("an EMI recorded: its interest on what's actually left, the last one cleari
     1000_00 + small.interest,
     "what's left and its interest, when that's less than the EMI"
   );
+});
+
+/**
+ * Make an EMI entry on the account of a loan.
+ *
+ * @param id - The ID of the entry.
+ * @param date - The date of the entry.
+ * @param due - The due date of the EMI.
+ * @returns The entry.
+ */
+const emi = (id: string, date: string, due: string): LoanEntry => ({
+  id,
+  type: 'emi',
+  moved: 1000_00,
+  date,
+  due,
+});
+
+test('the amount owed on a loan account and its EMIs that are not recorded', () => {
+  // A loan taken: the account is on the owed side, at -3,000 at the start.
+  const a = {
+    side: 'owed',
+    opening: -3000_00,
+    opened: '2026-03-01',
+    principal: 3000_00,
+    first_emi: '2026-03-10',
+    terms: [monthly(0, 1000_00, 3)],
+  };
+  const entries = [
+    emi('a', '2026-03-10', '2026-03-10'),
+    emi('b', '2026-04-11', '2026-04-10'),
+  ];
+  assert.equal(owedAt(a, entries, '2026-03-09'), 3000_00);
+  assert.equal(owedAt(a, entries, '2026-04-11'), 1000_00);
+  assert.equal(owedBefore(a, entries, '2026-04-11'), 2000_00);
+  assert.equal(owedBefore(a, entries, '2026-04-12', ['b']), 2000_00);
+  assert.deepEqual(loanOf(a)?.principal, 3000_00);
+  assert.deepEqual(unrecorded(a, entries), ['2026-05-10']);
+  assert.deepEqual(unrecorded(a, entries, 'a'), ['2026-03-10', '2026-05-10']);
+  assert.equal(paidOff({side: 'owed', balance: -1000_00}), false);
+  assert.equal(paidOff({side: 'owed', balance: 0}), true);
 });

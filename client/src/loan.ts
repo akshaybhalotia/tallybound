@@ -6,6 +6,7 @@
 // terms.
 
 import * as readers from './check.ts';
+import type {AccountFields, EntryFields} from './records.ts';
 
 export type Unit = 'd' | 'w' | 'm' | 'y';
 export const UNITS: Unit[] = ['d', 'w', 'm', 'y'];
@@ -530,4 +531,172 @@ export function emiSplit(
   const clear = Math.max(0, left) + i;
   const amount = row.k === rows.at(-1)!.k || clear < s.emi ? clear : s.emi;
   return {amount, principal: amount - i, interest: i};
+}
+
+// --- The amount owed on the account of a loan (review C.3: from the screen) ---
+
+/**
+ * Give the sign that changes the balance of an account into the Books value.
+ *
+ * The balance has the sign of the money that the account holds. An account on
+ * the `owed` side shows the money that is owed.
+ *
+ * @param a - The account.
+ * @returns -1 for an account on the `owed` side, or 1 for others.
+ */
+export const owedSign = (a: {side?: string}): 1 | -1 =>
+  a.side === 'owed' ? -1 : 1;
+
+/**
+ * The fields of an account, as the engine gives them. The code reads the terms
+ * of a loan and the other fields where it uses them.
+ */
+export type LoanFields = Readonly<Record<string, unknown>> &
+  AccountFields &
+  EntryFields;
+
+/** An account, with only the fields for the amount owed on it. */
+export type Owed = {side?: string; opening: number};
+
+/**
+ * An entry on the account of a loan, with only the fields for the amount
+ * owed. The code reads its date and due day where it uses them.
+ */
+export type LoanEntry = LoanFields & {id: string; type: string; moved: number};
+
+/**
+ * Read the terms of a loan from its account.
+ *
+ * @param a - The fields of the account.
+ * @returns The sets of terms, or an empty list if the loan has no schedule.
+ * @throws `Malformed` if the terms are not correct.
+ */
+export const termsOf = (a: LoanFields): Segment[] =>
+  a.terms === undefined ? [] : readers.listOf(a.terms, readSegment, 'terms');
+
+/**
+ * Read the date of an entry.
+ *
+ * @param e - The entry.
+ * @returns The date.
+ * @throws `Malformed` if the date is not text.
+ */
+export const dateOf = (e: LoanFields): string => readers.str(e.date, 'date');
+
+/**
+ * Read the loan in the form that loan.ts reads (3a).
+ *
+ * If the EMIs were calculated on the amount that was left, the loan uses
+ * `emi_base` (12b).
+ *
+ * @param a - The fields of the account.
+ * @returns The loan, or null if the loan has no schedule.
+ * @throws `Malformed` if a field of the loan has an incorrect type.
+ */
+export const loanOf = (a: LoanFields): Loan | null => {
+  const terms = termsOf(a);
+  const first = a.first_emi;
+  return terms.length && first
+    ? {
+        principal: a.emi_base ?? readers.num(a.principal, 'principal'),
+        first_emi: first,
+        terms,
+      }
+    : null;
+};
+
+/**
+ * Get the starting balance as an amount owed.
+ *
+ * @param a - The account.
+ * @returns The amount owed at the start. An amount that is owed is more than 0.
+ */
+export const owedOpening = (a: Owed): number => owedSign(a) * a.opening;
+
+/**
+ * Find if a loan is paid off, or paid back.
+ *
+ * A loan is paid off if nothing is owed. This includes a loan with more paid
+ * than owed. The sticker "Loan paid off" uses the same rule (stickers.ts,
+ * `paidOffOn`).
+ *
+ * @param a - The account.
+ * @returns `true` if nothing is owed.
+ */
+export const paidOff = (a: {side?: string; balance: number}): boolean =>
+  owedSign(a) * a.balance <= 0;
+
+/**
+ * Calculate the amount owed at the end of a day.
+ *
+ * The amount comes from the starting balance and the entries that are
+ * recorded at this time.
+ *
+ * @param a - The account.
+ * @param entries - The entries of the account.
+ * @param day - The day.
+ * @returns The amount owed.
+ * @throws `Malformed` if the date of an entry is not text.
+ */
+export const owedAt = (
+  a: Owed,
+  entries: readonly LoanEntry[],
+  day: string
+): number =>
+  owedSign(a) *
+  (a.opening +
+    entries.filter(e => dateOf(e) <= day).reduce((sum, e) => sum + e.moved, 0));
+
+/**
+ * Calculate the amount owed before a day, without the entries in `skip`.
+ *
+ * The principal and the interest of an EMI paid on that day come from this
+ * amount (3a). The page and the sheet use it.
+ *
+ * @param a - The account.
+ * @param entries - The entries of the account.
+ * @param date - The day.
+ * @param skip - The ids of the entries that the sum does not include.
+ * @returns The amount owed.
+ * @throws `Malformed` if the date of an entry is not text.
+ */
+export const owedBefore = (
+  a: Owed,
+  entries: readonly LoanEntry[],
+  date: string,
+  skip: string[] = []
+): number =>
+  owedSign(a) *
+  (a.opening +
+    entries
+      .filter(e => dateOf(e) < date && !skip.includes(e.id))
+      .reduce((sum, e) => sum + e.moved, 0));
+
+/**
+ * List the EMIs of the loan that are not recorded, oldest first (2a).
+ *
+ * The list starts from the day that the loan started in Tallybound. Only this
+ * code calculates the list.
+ *
+ * @param a - The fields of the account.
+ * @param entries - The entries of the account.
+ * @param skip - The id of an EMI entry that does not count, if there is one.
+ * @returns The due dates of the EMIs.
+ * @throws `Malformed` if a field of the loan or an entry has an incorrect type.
+ */
+export function unrecorded(
+  a: LoanFields & {opened: string},
+  entries: readonly LoanEntry[],
+  skip?: string
+): string[] {
+  const l = loanOf(a);
+  if (!l) return [];
+  const dues = new Set(
+    entries
+      .filter(e => e.type === 'emi' && e.id !== skip && e.due)
+      .map(e => readers.str(e.due))
+  );
+  return plan(l)
+    .map(r => r.date)
+    .filter(d => d >= a.opened && !dues.has(d));
 }

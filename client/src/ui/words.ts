@@ -1071,17 +1071,7 @@ export const copyHead = (e: CopyWords): string =>
   e.head
     ? `${readers.num(e.moved, 'moved') < 0 ? 'Out of' : 'Back into'} your budget head for ${readers.str(e.where, 'where')}. `
     : '';
-/**
- * Give the sign that changes the balance of an account into the Books value.
- *
- * The balance has the sign of the money that the account holds. An account on
- * the `owed` side shows the money that is owed.
- *
- * @param a - The account.
- * @returns -1 for an account on the `owed` side, or 1 for others.
- */
-export const owedSign = (a: {side?: string}): 1 | -1 =>
-  a.side === 'owed' ? -1 : 1;
+export {owedSign} from '../loan.ts';
 
 /**
  * Write a day without a time, for example "2026-12-01", as "1 Dec".

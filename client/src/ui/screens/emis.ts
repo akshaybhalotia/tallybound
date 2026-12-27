@@ -34,8 +34,7 @@ import {
   needsMain,
   needsSecond,
 } from '../../content.ts';
-import {emiSplit} from '../../loan.ts';
-import {loanOf, owedBefore, unrecorded} from './loans.ts';
+import {emiSplit, loanOf, owedBefore, unrecorded} from '../../loan.ts';
 import {may, meHex} from './entries.ts';
 import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
