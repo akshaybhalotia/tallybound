@@ -971,6 +971,77 @@ test("entries: a transfer and income from Add; the Log finds them by search and 
   await expect(page.locator('.big-amt')).toHaveText('₹0.00');
 });
 
+test("the entry sheet's save modes: added, saved with no change, changed, and repeating (review C.1.3)", async ({
+  profile,
+  browserName,
+}) => {
+  const page = await (await profile()).newPage();
+  await page.goto('/');
+  await page.getByRole('link', {name: 'Create an account'}).click();
+  await signUp(page, `modes-${browserName}-${Date.now() % 1e7}`);
+  await page.goto('/books');
+  const dialog = page.locator('dialog');
+  await page.getByRole('button', {name: 'Add an account'}).click();
+  await dialog.getByRole('button', {name: 'Change'}).click();
+  await dialog.getByLabel('Find a currency').fill('rup');
+  await dialog.getByRole('button', {name: /^Indian rupee/}).click();
+  await dialog.getByRole('button', {name: 'Use Indian rupee'}).click();
+  await dialog.getByText('Savings', {exact: true}).click();
+  await dialog.getByLabel('Name').fill('Joint savings');
+  await dialog.getByLabel('Balance on the day you start').fill('50,000');
+  await dialog.getByRole('button', {name: 'Add account'}).click();
+  await expect(dialog).toBeHidden();
+
+  // Added.
+  await page
+    .getByRole('button', {name: /^Add/})
+    .locator('visible=true')
+    .click();
+  await dialog.getByRole('button', {name: /^Income/}).click();
+  await dialog.getByLabel('Amount').fill('312');
+  await dialog.getByText('Interest', {exact: true}).click();
+  await dialog.getByLabel('Note').fill('Bank interest');
+  await dialog.getByRole('button', {name: 'Save income'}).click();
+  await expect(dialog).toBeHidden();
+  await page.goto('/');
+  const row = page.locator('.log-row', {hasText: 'Bank interest'});
+  await expect(row).toHaveCount(1);
+
+  // Saved with no change: the sheet closes and the Log gets no row.
+  await row.click();
+  await dialog.getByRole('button', {name: 'Save changes'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.log-row', {hasText: 'Changed by'})).toHaveCount(
+    0
+  );
+
+  // Changed: only the amount is sent.
+  await row.first().click();
+  await dialog.getByLabel('Amount').fill('412');
+  await dialog.getByRole('button', {name: 'Save changes'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.locator('.log-row', {hasText: 'Changed by you. Was +₹312.00'})
+  ).toHaveCount(1);
+
+  // Repeating: the entry starts a rule.
+  await page
+    .getByRole('button', {name: /^Add/})
+    .locator('visible=true')
+    .click();
+  await dialog.getByRole('button', {name: /^Income/}).click();
+  await dialog.getByLabel('Amount').fill('1,000');
+  await dialog.getByText('Interest', {exact: true}).click();
+  await dialog.getByLabel('Note').fill('Monthly interest');
+  await dialog.getByRole('switch', {name: 'Repeats'}).check();
+  await dialog.getByRole('button', {name: 'Save income'}).click();
+  await expect(dialog).toBeHidden();
+  await page.goto('/');
+  await expect(
+    page.locator('.log-row', {hasText: 'Monthly interest'}).first()
+  ).toContainText('repeating');
+});
+
 test("budget heads: the month's day, then a head in a new group with its month's money; a move in, a spend and a refund; Books' sum; the Log's filter; a target's question holds an earner until answered, offline", async ({
   profile,
   browserName,
