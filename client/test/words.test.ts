@@ -4,7 +4,6 @@
 // Books.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import type {Node} from 'typescript/ast';
 import * as w from '../src/ui/words.ts';
 
 const NOW = Date.UTC(2026, 11, 8, 12);
@@ -573,61 +572,32 @@ test("a change that didn't count: a month's leftover, and a change to the worksp
   );
 });
 
-// The TypeScript compiler needs Node, thus not on a phone (bin/device).
+test('refusals have words for every content type, workspace setting and code (review C.3.5, C.3.9)', async () => {
+  const {CODES, CONTENT_TYPES, WORKSPACE_FIELDS} = await import(
+    '../src/content.ts'
+  );
+  for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
+  for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
+  for (const c of CODES) assert.ok(w.worded.code(c), c);
+});
+
+// The file is not on a phone (bin/device).
 const NODE_ONLY = {skip: !process.versions.node && 'needs Node'};
 
-test(
-  'refusals have words for every content type, workspace setting and code (review C.3.5)',
-  NODE_ONLY,
-  async () => {
-    const {CONTENT_TYPES, WORKSPACE_FIELDS} = await import('../src/content.ts');
-    const {readFileSync} = await import('node:fs');
-    for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
-    for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
-    const {API} = await import('typescript/sync');
-    const {
-      isConditionalExpression,
-      isParenthesizedExpression,
-      isReturnStatement,
-      isStringLiteral,
-    } = await import('typescript/ast');
-    const source = readFileSync(
-      new URL('../src/content.ts', import.meta.url),
-      'utf8'
-    );
-    // Find each code that a rule returns. A code is text that the rule returns
-    // directly, or as a branch of `?:`.
-    const api = new API();
-    const file = api.createSourceFile('content.ts', source);
-    const codes = new Set<string>();
-    /**
-     * Add the codes in an expression that a rule returns.
-     *
-     * @param n - The node of the expression.
-     */
-    const returned = (n: Node): void => {
-      if (isStringLiteral(n) && /^[a-z]+(?:_[a-z]+)*$/.test(n.text))
-        codes.add(n.text);
-      else if (isConditionalExpression(n))
-        [n.whenTrue, n.whenFalse].forEach(returned);
-      else if (isParenthesizedExpression(n)) returned(n.expression);
-    };
-    /**
-     * Find each return statement under a node, and add its codes.
-     *
-     * @param n - The node.
-     */
-    const visit = (n: Node): void => {
-      if (isReturnStatement(n) && n.expression) returned(n.expression);
-      n.forEachChild(visit);
-    };
-    visit(file.sourceFile);
-    file.dispose();
-    api[Symbol.dispose]();
-    assert.ok(codes.size > 30);
-    for (const c of codes) assert.ok(w.worded.code(c), c);
-  }
-);
+test('each code that a content rule returns is in CODES', NODE_ONLY, async () => {
+  const {CODES} = await import('../src/content.ts');
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(
+    new URL('../src/content.ts', import.meta.url),
+    'utf8'
+  );
+  const known = new Set<string>(CODES);
+  // A code is text that a rule returns directly, or as a branch of `?:`.
+  const code = /(?:return|\?|:)\s*\(?\s*'([a-z]+(?:_[a-z]+)*)'\s*\)?\s*[;:)\n,]/g;
+  for (const m of source.matchAll(code))
+    if (/^(?:[a-z]+_)+[a-z]+$|^skipped$/.test(m[1]) && !known.has(m[1]))
+      assert.fail(`${m[1]} is not in CODES`);
+});
 
 test("the server's log or file as the cause: no member is named (review A.2, A.3, 10a)", () => {
   assert.equal(

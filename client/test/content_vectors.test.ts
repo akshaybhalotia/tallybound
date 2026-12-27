@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {ready} from '../src/wire.ts';
-import {contentProblem} from '../src/content.ts';
+import {CODES, contentProblem} from '../src/content.ts';
 import {readCase, replayed} from './content_record.ts';
 import {isRec} from '../src/check.ts';
 
@@ -22,10 +22,12 @@ test('the content rules give the recorded verdict for each case', async () => {
   await ready;
   assert.ok(CASES.length > 500);
   const versions = new Set<number>();
+  const codes = new Set<string>(CODES);
   for (const [i, raw] of CASES.entries()) {
     const c = readCase(raw);
     const a = c.args;
     versions.add(a[6]);
+    if (c.verdict !== null) assert.ok(codes.has(c.verdict), c.verdict);
     assert.equal(
       contentProblem(...a, replayed(c.asked)),
       c.verdict,
