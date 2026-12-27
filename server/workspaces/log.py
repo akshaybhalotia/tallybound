@@ -149,6 +149,30 @@ class ReauthRequired(Exception):
     """
 
 
+# The longest time that a new invite can work (review B.1.6). Devices make
+# invites for INVITE_DAYS (7). An hour more allows for the clock of a device.
+INVITE_MAX_MS = 30 * 86_400_000 + 3_600_000
+
+
+def _check_invite_time(index: int, body) -> None:
+    """Refuse a new invite that works for more than 30 days.
+
+    Only new entries get this check, not the replay of the log.
+
+    :param index: The position of the entry in the batch.
+    :param body: The decoded control entry.
+    :raises Rejected: ``invite_too_long`` if the invite works for too long.
+    """
+    if not isinstance(body, dict) or body.get("type") != "invite":
+        return
+    expires = body.get("expires")
+    now = int(timezone.now().timestamp() * 1000)
+    if isinstance(expires, int) and expires > now + INVITE_MAX_MS:
+        raise Rejected(
+            index, "an invite can work for 30 days at most", "invite_too_long"
+        )
+
+
 class Rejected(Exception):
     """An entry that the server rejects, with its position and the cause."""
 
@@ -450,7 +474,7 @@ def _check_rules_version(env):
 
 
 def _check_keys_complete(
-    state: projection.State, wrapped_keys, joined: set, rotated: bool, index: int
+    state: projection.State, wrapped_keys, joined: set, rotated: set, index: int
 ):
     """Make sure that all the members get the keys that they must have.
 
@@ -461,7 +485,9 @@ def _check_keys_complete(
     :param wrapped_keys: The keys, as (epoch, user ID, sealed key) tuples.
     :param joined: The members (user IDs as bytes) that a ``join`` in this
         batch let in.
-    :param rotated: True if the batch has a ``rotate`` entry.
+    :param rotated: The epoch after each ``rotate`` entry of the batch. Each
+        member gets the key of each of them, not only of the last one (review
+        D.1.15).
     :param index: The position for a ``Rejected`` error. It is the number of
         entries in the batch.
     :raises Rejected: If a member does not get a key that it must have.
@@ -472,8 +498,9 @@ def _check_keys_complete(
             raise Rejected(
                 index, "a new member must get the key of each epoch", "keys_incomplete"
             )
-    if rotated and any(
-        (m, state.epoch) not in given
+    if any(
+        (m, epoch) not in given
+        for epoch in rotated
         for m, info in state.members.items()
         if info.active
     ):
@@ -559,6 +586,8 @@ def append(
             state = current_state(workspace)
         before = state
         seq, seqs, device_seqs, bodies, owners = workspace.last_seq, [], {}, [], set()
+        # The epoch after each rotate entry of the batch (review D.1.15).
+        rotated: set[int] = set()
         # Get two sets of data with one query each for the full batch, not one
         # query for each entry (review C.4.11). The first set is the changes
         # that the log has. The other set is the first entry of each entity
@@ -617,7 +646,10 @@ def append(
                         and not (kind == "rotate" and state.rotation_due)
                     ):
                         raise ReauthRequired()
+                    _check_invite_time(i, body)
                     state = projection.apply_control(state, e.body, e.signature, seq)
+                    if kind == "rotate":
+                        rotated.add(state.epoch)
                     bodies.append(body)
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
@@ -706,7 +738,7 @@ def append(
                 state,
                 wrapped_keys,
                 joined,
-                any(b["type"] == "rotate" for b in bodies),
+                rotated,
                 len(entries),
             )
     return seqs

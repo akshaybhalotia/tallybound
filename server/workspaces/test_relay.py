@@ -179,6 +179,27 @@ class QueueTests(TestCase):
             "kept, for when it's mended",
         )
 
+    def test_the_workspace_that_waited_longest_is_released_first(self):
+        other, c = Member("queue-waits"), self.client_class()
+        post(c, "signup", other.signup_payload())
+        # The workspace with the larger ID waited longer (review B.1.10).
+        late, early = sorted(
+            [(self.owner, self.c), (other, c)],
+            key=lambda p: p[0].personal_id,
+            reverse=True,
+        )
+        for (m, client), ago in (
+            (late, timedelta(minutes=1)),
+            (early, timedelta(days=1)),
+        ):
+            entry = m.change(m.personal_id, seen_seq=2, queued=True)
+            item = {"release_at": ms(timezone.now() - ago), "entry": entry}
+            post(client, f"workspaces/{m.personal_id}/queue", {"items": [item]})
+        self.assertEqual(tasks.release_due(batch=1), 1)
+        self.assertFalse(
+            QueuedChange.objects.filter(workspace_id=early[0].personal_id).exists()
+        )
+
     def test_invalid_at_release_is_dropped(self):
         self.queue(timezone.now() - timedelta(minutes=1))
         # The Log revokes the device, but its queued item stays for an unknown
@@ -240,16 +261,50 @@ class JoinFlowTests(TestCase):
         # The invitee compares the hash of this entry with the link.
         self.assertEqual(wire.decode(first)["type"], "create")
         proof = self.invitee.join_proof(self.ws, self.invite_id, self.secret)
-        with self.captureOnCommitCallbacks(execute=True):
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            mock.patch.object(
+                live, "publish_join_after_commit", wraps=live.publish_join_after_commit
+            ) as told,
+        ):
             r = post(
                 self.ci,
                 f"workspaces/{self.ws}/invites/{self.invite_id}/request",
                 {"proof": wire.b64e(proof)},
             )
         self.assertEqual(r.json(), {"status": "waiting"})
-        to_user.assert_called_once_with(
-            str(self.earner.user_id), {"t": "join-waiting"}, except_device=None
+        self.assertEqual(
+            [(ws, list(ids)) for (ws, ids), _ in told.call_args_list],
+            [(self.ws, [self.earner.user_id])],
         )
+        to_user.assert_called_once_with(
+            str(self.earner.user_id),
+            {"t": "join-waiting"},
+            except_device=None,
+            session=mock.ANY,
+        )
+        # The open devices of the earners get a live event (review C.4).
+        published = []
+        with (
+            override_settings(REDIS_URL="redis://test"),
+            mock.patch("redis.Redis.from_url") as from_url,
+        ):
+            pipe = from_url.return_value.pipeline.return_value.__enter__.return_value
+            pipe.publish = lambda ch, m: published.append((ch, m))
+            live._publisher = None
+            with self.captureOnCommitCallbacks(execute=True):
+                live.publish_join_after_commit(self.ws, [self.earner.user_id])
+            live._publisher = None
+        self.assertEqual(
+            published,
+            [
+                (
+                    f"tallybound:user:{self.earner.user_id}",
+                    f'{{"w": "{self.ws}", "j": 1}}',
+                )
+            ],
+        )
+        self.assertIn(b"event: join", live.join_event(self.ws))
 
         waiting = self.ce.get(f"/api/v1/workspaces/{self.ws}/join-requests").json()[
             "requests"
@@ -474,6 +529,22 @@ class SnapshotTests(TestCase):
         with self.assertWarns(Warning):
             got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
+
+    def test_a_download_continues_from_a_byte(self):
+        # Review C.4.11: a device continues a download that stopped.
+        blob = os.urandom(1000)
+        self.upload(blob)
+        url = f"/api/v1/workspaces/{self.ws}/snapshots/2"
+        with self.assertWarns(Warning):
+            r = self.c.get(url, headers={"Range": "bytes=600-"})
+            got = b"".join(r)
+        self.assertEqual(
+            (r.status_code, r["Content-Range"]), (206, "bytes 600-999/1000")
+        )
+        self.assertEqual(got, blob[600:])
+        for bad in ("bytes=1000-", "bytes=0-10", "items=1-"):
+            r = self.c.get(url, headers={"Range": bad})
+            self.assertEqual(r.status_code, 416, bad)
 
     def test_a_snapshot_over_the_limit_is_too_big(self):
         # Review C.2.5: the device waits a week on this code.

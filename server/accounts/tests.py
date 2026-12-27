@@ -175,6 +175,8 @@ class SaltAndSigninTests(TestCase):
             self.assertEqual(
                 new.status_code, 429, "a new device waits, even with the right password"
             )
+            # The app names the other ways in (review B.1.4).
+            self.assertEqual(new.json()["error"], "too_many_passwords")
             claimed = post(
                 self.client_class(REMOTE_ADDR="203.0.113.20"), "signin", good
             )

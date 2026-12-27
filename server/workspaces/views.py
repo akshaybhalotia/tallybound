@@ -5,6 +5,7 @@ wrapped keys of that user. This file also holds the views for the members, the
 queue, the invites, the snapshots and the stream of live changes.
 """
 
+import re
 import uuid
 from datetime import timedelta
 
@@ -12,7 +13,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth import get_user
 from django.db import IntegrityError, transaction
-from django.http import Http404, HttpRequest, StreamingHttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from nacl import hashlib as nacl_hashlib
 
@@ -235,7 +236,12 @@ def workspace_log(request, workspace_id):
     found = LogEntry.objects.filter(
         workspace_id=workspace_id, seq__gt=after, **({"kind": kind} if kind else {})
     )
-    rows = list(found.order_by("seq")[: PAGE + 1])
+    # Plain tuples, not model objects (review C.4.11).
+    rows = list(
+        found.order_by("seq").values_list(
+            "seq", "kind", "signature", "body", "nonce", "ciphertext"
+        )[: PAGE + 1]
+    )
     more = len(rows) > PAGE
     rows = rows[:PAGE]
     # Read the keys of the user after the entries. A rotation in this page
@@ -244,11 +250,8 @@ def workspace_log(request, workspace_id):
         workspace_id=workspace_id, user=request.user
     ).order_by("epoch")
     out = [
-        {
-            "seq": r.seq,
-            **_entry_json(r.kind, r.signature, r.body, r.nonce, r.ciphertext),
-        }
-        for r in rows
+        {"seq": seq, **_entry_json(kind, sig, body, nonce, ciphertext)}
+        for seq, kind, sig, body, nonce, ciphertext in rows
     ]
     return {
         "entries": out,
@@ -567,6 +570,7 @@ def join_request(request, workspace_id, invite_id):
     # Tell the earners, but do not give the name of the person (protocol.md,
     # D9).
     alerts.after_commit("join-waiting", earners)
+    live.publish_join_after_commit(workspace.id, earners)
     return {"status": JoinRequest.WAITING}
 
 
@@ -809,9 +813,21 @@ def snapshot_file(request, workspace_id, seq):
     path = _snapshot_path(workspace_id, seq, row.blob_hash)
     if not path.exists():
         raise Http404
+    size = path.stat().st_size
+    # A device continues a download that stopped (review C.4.11). Only one
+    # range from a start to the end is accepted: ``bytes=<start>-``.
+    start = 0
+    asked = request.headers.get("Range", "")
+    if asked:
+        m = re.fullmatch(r"bytes=(\d+)-", asked.strip())
+        if not m or int(m.group(1)) >= size:
+            response = HttpResponse(status=416)
+            response["Content-Range"] = f"bytes */{size}"
+            return response
+        start = int(m.group(1))
 
     async def chunks():
-        """Read the file in parts.
+        """Read the file in parts, from ``start``.
 
         :yields: The parts of the file, of 64 KiB each. The last part can be
             smaller.
@@ -819,11 +835,19 @@ def snapshot_file(request, workspace_id, seq):
         # Use an async iterator. With ASGI, Django first reads all of a sync
         # iterator (as in ``FileResponse``) into memory.
         with path.open("rb") as f:
+            f.seek(start)
             while chunk := await sync_to_async(f.read)(64 * 1024):
                 yield chunk
 
-    response = StreamingHttpResponse(chunks(), content_type="application/octet-stream")
-    response["Content-Length"] = str(path.stat().st_size)
+    response = StreamingHttpResponse(
+        chunks(),
+        content_type="application/octet-stream",
+        status=206 if start else 200,
+    )
+    response["Content-Length"] = str(size - start)
+    response["Accept-Ranges"] = "bytes"
+    if start:
+        response["Content-Range"] = f"bytes {start}-{size - 1}/{size}"
     return response
 
 

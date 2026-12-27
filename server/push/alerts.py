@@ -4,6 +4,7 @@ The text of each notification does not change, and it has no names
 (protocol.md, "Push notifications").
 """
 
+import requests
 from celery import shared_task
 from django.db import transaction
 
@@ -20,8 +21,11 @@ def alert(kind: str, user_ids: list[str], except_device: str | None = None):
     :param except_device: The ID of a device that does not get the
         notification, or None.
     """
-    for user_id in user_ids:
-        send.to_user(user_id, {"t": kind}, except_device=except_device)
+    with requests.Session() as session:
+        for user_id in user_ids:
+            send.to_user(
+                user_id, {"t": kind}, except_device=except_device, session=session
+            )
 
 
 def after_commit(kind: str, user_ids, except_device=None) -> None:
