@@ -1,6 +1,7 @@
 // Tests of the engine against the real server (bin/e2e).
 // The tests do not run if no server is given.
 import {test} from 'node:test';
+import {RULES_VERSION} from '../src/content.ts';
 import {strict as assert} from 'node:assert';
 import {
   Device,
@@ -5951,7 +5952,7 @@ test(
     );
     assert.deepEqual(
       [json.rules, json.records.spend.length, json.records.spend[0].tags],
-      [27, 1, ['guests', 'diwali']]
+      [RULES_VERSION, 1, ['guests', 'diwali']]
     );
     assert.ok(
       readers
