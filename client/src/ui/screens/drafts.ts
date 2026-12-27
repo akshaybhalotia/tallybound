@@ -4,6 +4,7 @@
 // budget head. The check is at the top (round 2).
 // This file also holds the screens that compare drafts, and the sheet that
 // makes a draft live (13a).
+import type {HeadFields} from '../../records.ts';
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../tallybound.ts';
@@ -106,17 +107,15 @@ type StopIn = {
  */
 export function planWords(
   h: Unit & {kind: string; every?: unknown},
-  p: Readonly<Record<string, unknown>>,
+  p: Readonly<Record<string, unknown>> & HeadFields,
   stop: StopIn | null = null
 ): string {
   if (stop) return stopWords(stop);
   if (p.paused) return 'Paused';
-  const amount = readers.optNum(p.amount, 'amount') ?? 0;
+  const amount = p.amount ?? 0;
   if (h.kind === 'target') {
-    const target = readers.optNum(p.target, 'target') ?? 0;
-    return p.by
-      ? `${money(target, h)} by ${monthOf(readers.str(p.by, 'by'))}`
-      : money(target, h);
+    const target = p.target ?? 0;
+    return p.by ? `${money(target, h)} by ${monthOf(p.by)}` : money(target, h);
   }
   if (h.kind === 'yearly') return `${money(amount, h)} a year`;
   if (h.kind === 'years')
@@ -523,12 +522,8 @@ function headSheet(app: App, d: Draft, h: DHead): void {
   const unit = (n: number | undefined) =>
     n ? formatAmount(n, h.currency, h.minor).replace(/[^\d.,]/g, '') : '';
   const v = {
-    amount: unit(
-      h.kind === 'target'
-        ? readers.optNum(p.target, 'target')
-        : readers.optNum(p.amount, 'amount')
-    ),
-    by: (readers.optStr(p.by, 'by') ?? '').slice(0, 7),
+    amount: unit(h.kind === 'target' ? p.target : p.amount),
+    by: (p.by ?? '').slice(0, 7),
     note: h.note ?? '',
     pcts: Object.fromEntries(
       readers
@@ -596,7 +591,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
     () => html`<h2 class="title small">${h.name}</h2>
     <form @submit=${save} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(h.currency)}</span><input class="amt-big" inputmode="decimal" aria-label=${h.kind === 'target' ? 'Target' : 'Amount'} .value=${v.amount} @input=${set('amount')} placeholder="0.00" autofocus></label>
-      <p class="help">${h.kind === 'target' ? 'Target' : h.kind === 'yearly' ? 'A year' : h.kind === 'years' ? `Every ${readers.optNum(h.draft.every, 'every') || 2} years` : 'A month'}, from ${monthWord(d.name)}. ${monthWord(d.prev)} keeps ${planWords(h, h.live)}.</p>
+      <p class="help">${h.kind === 'target' ? 'Target' : h.kind === 'yearly' ? 'A year' : h.kind === 'years' ? `Every ${h.draft.every || 2} years` : 'A month'}, from ${monthWord(d.name)}. ${monthWord(d.prev)} keeps ${planWords(h, h.live)}.</p>
       <div class="group">
         ${h.kind === 'target' ? html`<label class="field"><span>By</span><input type="month" .value=${v.by} @input=${set('by')}></label>` : nothing}
         ${
@@ -1170,7 +1165,7 @@ function resumeSheet(app: App, d: Draft, h: DHead): void {
       });
       app.closeSheet();
     });
-  const by = readers.optStr(h.draft.by, 'by');
+  const by = h.draft.by;
   const from = h.pausedFrom;
   if (h.kind !== 'target' || !by || !from) {
     void resume();

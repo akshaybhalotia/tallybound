@@ -289,7 +289,10 @@ export async function entrySheet(
   preset?: Preset,
   into = false,
   forHead?: ForHead,
-  confirm?: {id: string; entry: Readonly<Record<string, unknown>>},
+  confirm?: {
+    id: string;
+    entry: Readonly<Record<string, unknown>> & EntryFields;
+  },
   amount?: number
 ): Promise<void> {
   const household = app.workspace?.kind === 'household';
@@ -388,16 +391,16 @@ export async function entrySheet(
   const c = confirm?.entry;
   const cAccount = c && byId(transfer ? c.from : c.account);
   if (c && cAccount) {
-    const cTo = readers.optNum(c.amount_to, 'amount_to');
+    const cTo = c.amount_to;
     Object.assign(v, {
       amount: typedAmount(readers.num(c.amount, 'amount'), cAccount),
-      from: readers.optStr(c.from, 'from') ?? '',
-      to: readers.optStr(c.to, 'to') ?? '',
-      account: readers.optStr(c.account, 'account') ?? '',
-      kind: readers.optStr(c.kind, 'kind') ?? v.kind,
-      whose: readers.optStr(c.whose, 'whose') ?? v.whose,
+      from: c.from ?? '',
+      to: c.to ?? '',
+      account: c.account ?? '',
+      kind: c.kind ?? v.kind,
+      whose: c.whose ?? v.whose,
       date: readers.str(c.date, 'date'),
-      note: readers.optStr(c.note, 'note') ?? '',
+      note: c.note ?? '',
       amountTo: cTo && byId(c.to) ? typedAmount(cTo, byId(c.to)!) : '',
     });
   }

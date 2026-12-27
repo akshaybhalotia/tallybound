@@ -1456,8 +1456,8 @@ export type DraftView = {
       minor: number;
       refill: boolean;
       own: boolean;
-      live: wire.Fields;
-      draft: wire.Fields;
+      live: wire.Fields & HeadFields;
+      draft: wire.Fields & HeadFields;
       perMonth: {live: number; draft: number};
       changed: boolean;
       note: string | null;
@@ -2528,10 +2528,15 @@ export const shareKey = (head: Bytes, month: string): string =>
   `${wire.hex(head)} ${month}`;
 
 /**
- * Get a plan as the screen reads it, with the shares as hex.
+ * Get a plan as the screen reads it, with the shares as hex and the typed
+ * fields of a head.
  *
  * @param p - The plan.
  * @returns The plan.
+ * @throws Malformed if a field has an incorrect type.
  */
-export const plansOut = (p: wire.Fields): wire.Fields =>
-  p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p;
+export const plansOut = (p: wire.Fields): wire.Fields & HeadFields =>
+  merged(
+    p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p,
+    headFields(p)
+  );
