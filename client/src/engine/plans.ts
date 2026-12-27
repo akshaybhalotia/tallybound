@@ -58,6 +58,7 @@ import {
   localDay,
   monthName,
   monthStart,
+  planMonth,
   nextStart,
   dayOf,
   addMonths,
@@ -1567,12 +1568,16 @@ export abstract class EnginePlans extends EngineMoney {
           const planned =
             home || h.kind === 'target'
               ? null
-              : (fixedMonth(
+              : (planMonth(
                   h.kind,
-                  readers.optNum(monthPlan?.amount) ??
-                    readers.num(fields.amount),
-                  readers.optNum(monthPlan?.every) ||
-                    readers.optNum(fields.every)
+                  monthPlan && {
+                    amount: readers.optNum(monthPlan.amount),
+                    every: readers.optNum(monthPlan.every),
+                  },
+                  {
+                    amount: readers.optNum(fields.amount),
+                    every: readers.optNum(fields.every),
+                  }
                 ) ?? null);
           return {
             given: m.given,

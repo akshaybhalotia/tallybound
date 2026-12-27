@@ -2,7 +2,12 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {modelsFor, modelsOf} from '../src/models.ts';
-import {givenInMain, monthStart, type Schedule} from '../src/months.ts';
+import {
+  givenInMain,
+  monthStart,
+  planMonth,
+  type Schedule,
+} from '../src/months.ts';
 import {
   expectedAt,
   foldLogRows,
@@ -188,4 +193,13 @@ test('the Log folds the deletes of an undo and the parts of a debt batch (review
     [...logPeople([...rows, row({seq: 7, by: null, member: 'u5'})])].toSorted(),
     ['u1', 'u2', 'u3', 'u4', 'u5']
   );
+});
+
+test("a head's amount for a month: the plan's amount and years first (review C.2.5)", () => {
+  const head = {amount: 1200, every: 2};
+  assert.equal(planMonth('monthly', undefined, head), 1200);
+  assert.equal(planMonth('yearly', {amount: 2400}, head), 200);
+  assert.equal(planMonth('years', undefined, head), 50);
+  assert.equal(planMonth('years', {every: 1}, head), 100);
+  assert.equal(planMonth('target', undefined, head), null);
 });
