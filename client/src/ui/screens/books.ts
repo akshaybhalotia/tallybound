@@ -52,12 +52,11 @@ import {
   loanFields,
   loanHead,
   loanMeta,
-  loanOf,
   loanSave,
   openingFor,
-  owedAt,
   termsSheet,
 } from './loans.ts';
+import {loanOf, owedAt} from '../../loan.ts';
 import {emiSheet} from './emis.ts';
 import {rebase, reworkEmis} from '../../loan.ts';
 import {
