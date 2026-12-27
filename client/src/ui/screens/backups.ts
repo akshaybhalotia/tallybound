@@ -4,7 +4,7 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, deviceWord, error, loadKeyed, screenState} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
-import {checkWords, localDay, wsName} from '../words.ts';
+import {checkResultWords, checkWords, localDay, wsName} from '../words.ts';
 import {sticker} from '../stickers.ts';
 import {saveFile} from '../views.ts';
 import {AUTO_EVERY, AUTO_TO} from '../../content.ts';
@@ -249,7 +249,7 @@ function savedCopy(app: App): TemplateResult {
     <div class="group">
       <div class="kv"><span>On the server</span><span>${server}</span></div>
       <div class="kv"><span>This ${deviceWord()}'s copy</span><span>${mine}</span></div>
-      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${dayOf(c.checked.at)}: ${c.checked.result === 'matched' ? 'it was the same as the log' : 'it was different from the log'}` : 'Not yet'}</span></div>` : nothing}
+      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${dayOf(c.checked.at)}: ${checkResultWords(c.checked.result)}` : 'Not yet'}</span></div>` : nothing}
     </div>
     ${
       c.checking

@@ -76,3 +76,60 @@ test("a request with no answer in time counts as offline, its answer's body incl
     {code: 'nope', status: 400}
   );
 });
+
+test('a change with no response in time has an unknown outcome; a read or a refusal does not (review A.13)', async () => {
+  const api = new Api(
+    async (url, init) =>
+      url.endsWith('setup')
+        ? new Response('{}', {headers: {'X-CSRFToken': 't'}})
+        : stall(init!.signal!),
+    '',
+    20
+  );
+  await assert.rejects(api.get('me'), {code: 'offline', unknown: false});
+  await assert.rejects(api.post('log', {}), {code: 'offline', unknown: true});
+  const down = new Api(async () => {
+    throw new TypeError('no network');
+  });
+  await assert.rejects(down.post('log', {}), {unknown: false});
+});
+
+/**
+ * Make a body that sends its bytes in parts, then waits for ever if `hang`.
+ *
+ * @param n - The number of parts of 10 bytes.
+ * @param hang - True to send no end.
+ * @returns The body.
+ */
+const body = (n: number, hang = false) =>
+  new ReadableStream({
+    start: c => {
+      for (let i = 0; i < n; i++) c.enqueue(new Uint8Array(10));
+      if (!hang) c.close();
+    },
+  });
+
+test('a download stops past its size, or when no bytes come in time; errors keep their codes (review A.7, C.1.4)', async () => {
+  const ok = new Api(async () => new Response(body(3)), '', 50);
+  assert.equal((await ok.download('x', () => {}, 30)).length, 30);
+  await assert.rejects(
+    ok.download('x', () => {}, 29),
+    {code: 'too_large'}
+  );
+  await assert.rejects(
+    new Api(async () => new Response(body(1, true)), '', 30).download('x'),
+    {code: 'offline'}
+  );
+  await assert.rejects(
+    new Api(
+      async () => new Response('{"error":"device_revoked"}', {status: 403}),
+      '',
+      50
+    ).download('x'),
+    {code: 'device_revoked'}
+  );
+  await assert.rejects(
+    new Api(async () => new Response('', {status: 404}), '', 50).download('x'),
+    {code: 'not_found'}
+  );
+});

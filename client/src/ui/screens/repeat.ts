@@ -558,7 +558,7 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
           ['amount_head', 'amount_to', 'amount_main'].some(k => entry[k])
         )
           throw new Error(
-            'This one is in two currencies: stop it and add it again with both amounts'
+            'This one is in two currencies: stop it and add it again with the two amounts'
           );
         entry.amount = n;
       }

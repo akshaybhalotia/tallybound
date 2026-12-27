@@ -229,3 +229,14 @@ export const snapshotText = (
   differed = false
 ): string =>
   `${place}'s saved copy ${differed ? 'was different from its log' : 'did not pass the check'}. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ''}. Your devices use the log.`;
+
+/**
+ * Write the text about a log of the server that differs from the log that
+ * the device of a member checked (review A.2, 10a).
+ *
+ * @param place - The name of the workspace.
+ * @param finder - The name of the member whose device found it, in quotes.
+ * @returns The text.
+ */
+export const serverLogText = (place: string, finder: string): string =>
+  `${place}: the server's log is different from the one that ${finder}'s device checked. Open Tallybound to see it.`;

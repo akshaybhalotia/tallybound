@@ -4126,7 +4126,7 @@ test(
       );
     assert.equal(sent.length, 1, "one alert, to the card's owner");
     await e.syncAll();
-    const read = e.openAlert(sent[0]);
+    const read = await e.openAlert(sent[0]);
     const shown = partner.username.split(/[\p{P}\p{S}]/u)[0];
     assert.match(
       read!.body,
@@ -4134,11 +4134,11 @@ test(
       'the name cut and quoted (review A.15)'
     );
     assert.equal(
-      e.openAlert(sent[0]),
+      await e.openAlert(sent[0]),
       null,
       'shown once: a replay gets nothing (review A.15)'
     );
-    assert.equal(s.openAlert(sent[0]), null, 'not sealed to the sender');
+    assert.equal(await s.openAlert(sent[0]), null, 'not sealed to the sender');
   }
 );
 
@@ -6422,6 +6422,21 @@ test(
         false,
         /control entries are not the log's/,
       ],
+      [
+        // A trigger that would skip 50 entries after a restart (review A.1).
+        'a trigger in the file',
+        (x, e) => {
+          const db = e['storage'].openBytes(x);
+          db.exec(
+            "create trigger skip after insert on meta when new.k = 'applied_seq' begin update meta set v = v + 50; end;"
+          );
+          const out = e['storage'].bytesOf(db);
+          db.close();
+          return out;
+        },
+        false,
+        /tables are not the tables of a saved copy/,
+      ],
     ];
     for (const [what, spoil, piece, why] of cases) {
       const seq = await uploadSpoiled(a.device, ws, spoil, piece);
@@ -6457,7 +6472,9 @@ test(
         [a.device.engine.whoami()!.userId],
         `${what}: the other earner, not the viewer`
       );
-      const shown = a.device.engine.openAlert(readers.str(told()[0].sealed));
+      const shown = await a.device.engine.openAlert(
+        readers.str(told()[0].sealed)
+      );
       assert.match(
         shown!.body,
         /^“?Big”?'s saved copy did not pass the check\. Made by .+'s device on \d+ \w+\. Your devices use the log\.$/
@@ -6475,6 +6492,86 @@ test(
       // That snapshot is done before the next upload.
       await phone.engine['snapshotting'];
     }
+  }
+);
+
+test(
+  'a snapshot whose signature fails names no member and tells no one: the server alone can be the cause (review A.3)',
+  opts,
+  async () => {
+    const {b, ws} = await bigHousehold();
+    const phone = await Device.create();
+    phone.rewrite = (path, body) => {
+      if (path.endsWith('/snapshots') && readers.isRec(body.snapshot))
+        body.snapshot.signature = wire.b64e(new Uint8Array(64));
+    };
+    await phone.engine.signIn({
+      username: b.username,
+      password: PASSWORD,
+      deviceName: 'Phone',
+    });
+    phone.rewrite = null;
+    assert.equal(startedFrom(phone, ws), null, 'replayed');
+    const notes = phone.engine.workspaceProblems(ws).snapshots;
+    assert.deepEqual(
+      notes.map(n => [n.kind, n.maker]),
+      [['bad', null]]
+    );
+    assert.equal(
+      phone.posts
+        .filter(p => p.path === 'reminders')
+        .flatMap(p => readers.listOf(p.body.reminders, readers.rec))
+        .filter(r => r.recipient !== phone.engine.whoami()!.userId).length,
+      0,
+      'no alert names the member'
+    );
+  }
+);
+
+test(
+  'Check this workspace: a log that the server changed keeps this copy, blames no one, and tells the other earners (review A.2, 10a)',
+  opts,
+  async () => {
+    const {a, b, ws} = await bigHousehold();
+    const e = a.device.engine;
+    const before = await e.accountEntries(ws, (await bigHousehold()).account);
+    let lied = false;
+    // The rebuild reads the log from 0. The server changes one change there.
+    a.device.rewrite = (path, body) => {
+      if (lied || !path.endsWith('/log?after=0')) return;
+      const entries = readers.listOf(body.entries, readers.rec);
+      const c = entries.find(x => x.kind === 'change');
+      if (!c) return;
+      lied = true;
+      c.signature = wire.b64e(new Uint8Array(64));
+    };
+    await e.checkWorkspace(ws);
+    a.device.rewrite = null;
+    assert.ok(lied);
+    assert.equal((await e.savedCopy(ws)).checked!.result, 'log_differed');
+    assert.deepEqual(
+      (await e.accountEntries(ws, (await bigHousehold()).account)).length,
+      before.length,
+      'the copy stays'
+    );
+    const notes = e.workspaceProblems(ws).snapshots;
+    assert.equal(notes.at(-1)!.kind, 'log');
+    assert.ok(
+      !notes.some(n => n.kind === 'differed'),
+      'no snapshot or member is blamed'
+    );
+    const told = a.device.posts
+      .filter(p => p.path === 'reminders')
+      .flatMap(p => readers.listOf(p.body.reminders, readers.rec))
+      .filter(r => r.recipient === b.device.engine.whoami()!.userId);
+    assert.ok(told.length >= 1);
+    const shown = await b.device.engine.openAlert(
+      readers.str(told.at(-1)!.sealed)
+    );
+    assert.match(
+      shown!.body,
+      /^“?Big”?: the server's log is different from the one that .+'s device checked\. Open Tallybound to see it\.$/
+    );
   }
 );
 
@@ -6573,7 +6670,7 @@ test(
       .filter(r => r.recipient === a.device.engine.whoami()!.userId);
     assert.equal(told.length, 1);
     assert.match(
-      a.device.engine.openAlert(readers.str(told[0].sealed))!.body,
+      (await a.device.engine.openAlert(readers.str(told[0].sealed)))!.body,
       /saved copy was different from its log\. Made by .+'s device/
     );
     assert.equal(

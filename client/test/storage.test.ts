@@ -2,7 +2,13 @@
 // memory.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {openStorage, WORKSPACE_SCHEMA} from '../src/storage.ts';
+import {
+  ForeignFile,
+  openStorage,
+  SNAPSHOT_AFTER,
+  SNAPSHOT_CHECKS,
+  WORKSPACE_SCHEMA,
+} from '../src/storage.ts';
 import {Workspace} from '../src/workspace.ts';
 import * as wire from '../src/wire.ts';
 import * as readers from '../src/check.ts';
@@ -139,4 +145,103 @@ test("entities: one query per type, with each one's fields, oldest first, and no
     ]
   );
   assert.equal(calls, 1);
+});
+
+// A file from another device (review A.1): only its known data is copied.
+const META = SNAPSHOT_CHECKS;
+/**
+ * Make the file of a saved copy, with more SQL run on it.
+ *
+ * @param more - The SQL to run on the copy before it becomes a file.
+ * @returns The storage and the bytes of the file.
+ */
+async function fileWith(more: string) {
+  const storage = await openStorage(false);
+  const db = storage.scratch(WORKSPACE_SCHEMA);
+  db.exec(
+    "insert into meta values ('applied_seq', 503); insert into device_seqs values (x'01', 7);"
+  );
+  if (more) db.exec(more);
+  const bytes = storage.bytesOf(db);
+  db.close();
+  return {storage, bytes};
+}
+
+test('a file from another device is copied into a new database, with its data and none of its triggers', async () => {
+  const {storage, bytes} = await fileWith('');
+  const db = storage.adopt(bytes, WORKSPACE_SCHEMA, META);
+  assert.equal(
+    db.selectValue("select v from meta where k = 'applied_seq'"),
+    503
+  );
+  assert.equal(db.selectValue('select last from device_seqs'), 7);
+  assert.equal(db.selectValue('pragma user_version'), WORKSPACE_SCHEMA.length);
+  db.close();
+  for (const [more, why] of [
+    // A trigger that skips 50 entries after a restart.
+    [
+      "create trigger skip after insert on meta when new.k = 'applied_seq' begin update meta set v = v + 50; end;",
+      /tables/,
+    ],
+    ['create view extra as select 1;', /tables/],
+    ['create index lying on fields (value);', /tables/],
+    ["update device_seqs set last = 'seven';", /device_seqs has wrong values/],
+    ["insert into meta values ('other', 1);", /meta has wrong values/],
+  ] as const) {
+    const f = await fileWith(more);
+    assert.throws(
+      () => f.storage.adopt(f.bytes, WORKSPACE_SCHEMA, META),
+      (e: unknown) => e instanceof ForeignFile && why.test(e.message),
+      more
+    );
+  }
+  // A change with no hash of its entry (review A.2).
+  const change =
+    "insert into changes (seq, change_id, device_id, verdict, entry_hash) values (3, x'05', x'09', 'accept', ?);";
+  const hashed = await fileWith(change.replace('?', "x'01'"));
+  hashed.storage
+    .adopt(hashed.bytes, WORKSPACE_SCHEMA, META, SNAPSHOT_AFTER)
+    .close();
+  const unhashed = await fileWith(change.replace('?', 'null'));
+  assert.throws(
+    () =>
+      unhashed.storage.adopt(
+        unhashed.bytes,
+        WORKSPACE_SCHEMA,
+        META,
+        SNAPSHOT_AFTER
+      ),
+    (e: unknown) =>
+      e instanceof ForeignFile && /changes has wrong values/.test(e.message)
+  );
+  const newer = await fileWith('pragma user_version = 99;');
+  assert.throws(
+    () => newer.storage.adopt(newer.bytes, WORKSPACE_SCHEMA),
+    (e: unknown) => e instanceof ForeignFile && e.quiet
+  );
+  assert.throws(
+    () => storage.adopt(new Uint8Array(100), WORKSPACE_SCHEMA),
+    ForeignFile
+  );
+});
+
+test('a file from an older schema gets the later steps, as a copy on this device does', async () => {
+  const storage = await openStorage(false);
+  const old = storage.scratch(WORKSPACE_SCHEMA.slice(0, 2));
+  old.exec(
+    "insert into changes (seq, verdict) values (1, 'replayed'), (2, 'accept')"
+  );
+  const bytes = storage.bytesOf(old);
+  old.close();
+  const db = storage.adopt(bytes, WORKSPACE_SCHEMA);
+  assert.deepEqual(
+    db.selectValues('select server_fault from changes order by seq'),
+    [1, 0]
+  );
+  db.close();
+  // Its changes have no hashes, thus a device does not use it (review A.2).
+  assert.throws(
+    () => storage.adopt(bytes, WORKSPACE_SCHEMA, {}, SNAPSHOT_AFTER),
+    ForeignFile
+  );
 });

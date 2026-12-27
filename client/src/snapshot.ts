@@ -19,6 +19,16 @@ export const EVERY_MS = 7 * 86_400_000;
 
 const FILE_LABEL = new TextEncoder().encode('tallybound/snapshot-file/v1');
 /**
+ * Derive the key of a snapshot file from the workspace key.
+ *
+ * Changes and snapshots do not use the same key (review A.15).
+ *
+ * @param key - The workspace key.
+ * @returns The key of the file.
+ */
+export const fileKey = (key: Bytes): Bytes =>
+  sodium.crypto_kdf_derive_from_key(32, 1, 'snapshot', key);
+/**
  * Make the associated data for the first piece of a snapshot.
  *
  * @param wsId - The ID of the workspace.
@@ -26,7 +36,7 @@ const FILE_LABEL = new TextEncoder().encode('tallybound/snapshot-file/v1');
  * @param epoch - The epoch of the key.
  * @returns The bytes of the associated data.
  */
-const fileAd = (wsId: Bytes, seq: number, epoch: number) =>
+export const fileAd = (wsId: Bytes, seq: number, epoch: number): Bytes =>
   wire.concat(FILE_LABEL, wsId, wire.u64be(seq), wire.u32be(epoch));
 
 // What the server tells about the latest snapshot.
@@ -68,7 +78,7 @@ export class NotUsed extends Error {
  * snapshot.
  *
  * @param file - The file.
- * @param key - The workspace key.
+ * @param key - The workspace key. The file uses a key derived from it.
  * @param wsId - The ID of the workspace.
  * @param seq - The seq of the snapshot.
  * @param epoch - The epoch of the key.
@@ -82,7 +92,7 @@ export function seal(
   epoch: number
 ): Bytes {
   const {state, header} =
-    sodium.crypto_secretstream_xchacha20poly1305_init_push(key);
+    sodium.crypto_secretstream_xchacha20poly1305_init_push(fileKey(key));
   const out: Bytes[] = [header];
   const T = sodium.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE;
   const F = sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL;
@@ -124,7 +134,7 @@ export function open(
   if (sealed.length <= H) throw new NotUsed('the file stops before its end');
   const state = sodium.crypto_secretstream_xchacha20poly1305_init_pull(
     sealed.subarray(0, H),
-    key
+    fileKey(key)
   );
   const out: Bytes[] = [];
   for (let at = H; at < sealed.length; at += piece) {
@@ -213,8 +223,10 @@ export type Maker = {signPk: Bytes; userId: string; name: string};
 /**
  * Check the device that made a snapshot, before the download (5a).
  *
- * The device must be current at the seq of the snapshot, and its member must
- * have write access then.
+ * The device must be current at the seq of the snapshot and now, and its
+ * member must have write access then and now. The snapshot must use the key
+ * of now: a removal, a leave and a lost device change the key (review A.6).
+ * A failure now is not a fault of the maker, thus it is quiet.
  *
  * @param latest - What the server tells about the snapshot.
  * @param at - The state at the seq of the snapshot.
@@ -237,6 +249,15 @@ export function checkMaker(
     throw new NotUsed('the member whose device made it could not write then');
   if (!now.keyCommitments.has(latest.epoch))
     throw new NotUsed('it names a key that the log does not have');
+  const current = now.devices.get(device);
+  if (!current || current.revoked)
+    throw new NotUsed(
+      'the device that made it is not a current device now',
+      true
+    );
+  if (!rules.isMember(now, cert.userId) || !rules.writes(now, cert.userId))
+    throw new NotUsed('the member whose device made it cannot write now', true);
+  if (latest.epoch !== now.epoch) throw new NotUsed('it uses an old key', true);
   return {signPk: cert.signPk, userId: cert.userId, name: cert.name};
 }
 
@@ -272,10 +293,9 @@ export function checkSigned(
 }
 
 /**
- * Check the opened file of a snapshot.
+ * Check the data of a snapshot, after Storage.adopt copied it.
  *
- * The app does not read a file from a newer version of the app. The file must
- * be at its seq. It must have the same control entries that the log has until
+ * The file must be at its seq. It must have the same control entries that the log has until
  * that seq. Its keys must agree with the commitments that those entries sign.
  *
  * @param read - What the device read from the file.
@@ -283,21 +303,19 @@ export function checkSigned(
  * @param control - The control entries of the log.
  * @param wsId - The ID of the workspace.
  * @param now - The state now.
- * @throws NotUsed if the file is damaged or does not agree with the log.
+ * @throws NotUsed if the file does not agree with the log.
  */
 export function checkFile(
   read: {
     appliedSeq: number;
     control: Array<{seq: number; body: Bytes; signature: Bytes}>;
     keys: Array<{epoch: number; key: Bytes}>;
-    ok: boolean;
   },
   seq: number,
   control: Array<{seq: number; body: Bytes; signature: Bytes}>,
   wsId: Bytes,
   now: rules.State
 ): void {
-  if (!read.ok) throw new NotUsed('the file inside is damaged');
   if (read.appliedSeq !== seq)
     throw new NotUsed(`it holds the log up to ${read.appliedSeq}, not ${seq}`);
   const want = control.filter(e => e.seq <= seq);

@@ -114,9 +114,10 @@ const filled = (r: string[]) => r.filter(c => c !== '').length;
  * Find the header and the rows below it.
  *
  * Banks put lines above the table (the account, the period) and below it
- * (totals). The header is the first line with the width of most lines and with
- * three or more cells that are not empty. The rows are the lines below it with
- * that width.
+ * (totals). The header is the first line with the width of most lines, with
+ * no number or date, and with three or more cells that are not empty. Then,
+ * such a line with two cells. Then, any line of that width with three cells,
+ * then two (review A.21, N5). The rows are the lines below it with that width.
  *
  * @param cells - The cells of each line.
  * @returns The header and the rows, or null if no line has two cells that are
@@ -139,9 +140,26 @@ export function findTable(cells: string[][]): Table | null {
    */
   const wide = (n: number) =>
     cells.findIndex(r => r.length === width && filled(r) >= n);
-  // "Date,Amount," has a width of 3, with 2 cells that are not empty (review
-  // A.21).
-  const at = wide(Math.min(3, width)) >= 0 ? wide(Math.min(3, width)) : wide(2);
+  // A header has words, not numbers or dates. Thus "Date,Amount," is the
+  // header, also when a later row has three cells (review A.21, N5).
+  /**
+   * Find the first line of words with the width of the table and with n or
+   * more cells that are not empty.
+   *
+   * @param n - The minimum number of cells that are not empty.
+   * @returns The index of the line, or -1 if there is none.
+   */
+  const words = (n: number) =>
+    cells.findIndex(
+      r =>
+        r.length === width &&
+        filled(r) >= n &&
+        r.every(c => c === '' || !/^[\d\s.,/:+\-()₹$€£]+$/.test(c))
+    );
+  const at =
+    [words(Math.min(3, width)), words(2), wide(Math.min(3, width))].find(
+      i => i >= 0
+    ) ?? wide(2);
   const rows = cells
     .map((c, i) => ({line: i + 1, cells: c}))
     .slice(at + 1)

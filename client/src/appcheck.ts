@@ -77,3 +77,35 @@ export async function checkScript(
     return {check: {state: 'unchecked'}, hash};
   }
 }
+
+/**
+ * Read the parts of a version.
+ *
+ * @param v - The version.
+ * @returns The three numbers and the pre-release part, or null.
+ */
+function parseVersion(v: string): {n: number[]; pre: string | null} | null {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v);
+  return m ? {n: [m[1], m[2], m[3]].map(Number), pre: m[4] ?? null} : null;
+}
+
+/**
+ * Compare two release versions, as "1.4.0" or "v1.4.0-rc.1".
+ *
+ * A version with a pre-release part comes before the same version without
+ * it. The function compares the pre-release parts as text.
+ *
+ * @param a - A version.
+ * @param b - The other version.
+ * @returns A negative number if a is older, 0 if they are equal, or a positive
+ *   number if a is newer. NaN if a version is not in this form.
+ */
+export function compareVersions(a: string, b: string): number {
+  const [x, y] = [parseVersion(a), parseVersion(b)];
+  if (!x || !y) return NaN;
+  for (let i = 0; i < 3; i++) if (x.n[i] !== y.n[i]) return x.n[i] - y.n[i];
+  if (x.pre === y.pre) return 0;
+  if (x.pre === null) return 1;
+  if (y.pre === null) return -1;
+  return x.pre < y.pre ? -1 : 1;
+}

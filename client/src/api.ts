@@ -17,6 +17,8 @@ export class ApiError extends Error {
   status: number;
   code: string;
   data: Json;
+  // A change that had no response in time: the server can have done it (review A.13).
+  unknown: boolean;
   /**
    * Make the error.
    *
@@ -24,14 +26,16 @@ export class ApiError extends Error {
    * @param code - The error code.
    * @param data - The answer of the server. Its message, if it has one, becomes
    *   the error message.
+   * @param unknown - True if the server can have done the request.
    */
-  constructor(status: number, code: string, data: Json = {}) {
+  constructor(status: number, code: string, data: Json = {}, unknown = false) {
     super(
       typeof data.message === 'string' && data.message ? data.message : code
     );
     this.status = status;
     this.code = code;
     this.data = data;
+    this.unknown = unknown;
   }
   /**
    * Tell if the error ends the session: signed out or revoked.
@@ -138,8 +142,11 @@ export class Api {
         signal: AbortSignal.timeout(this.wait), // the body of the answer also
       });
       text = await res.text();
-    } catch {
-      throw new ApiError(0, 'offline');
+    } catch (e) {
+      // A change that timed out can be on the server. The caller reads again
+      // before it tries again.
+      const late = e instanceof Error && e.name === 'TimeoutError';
+      throw new ApiError(0, 'offline', {}, late && method !== 'GET');
     }
     this.csrf = res.headers.get('X-CSRFToken') || this.csrf;
     let got: unknown;
@@ -188,6 +195,7 @@ export class Api {
     } catch {
       throw new ApiError(0, 'offline');
     }
+    this.csrf = res.headers.get('X-CSRFToken') || this.csrf;
     if (!res.ok) throw await failure(res);
     const got: unknown = await res.json().catch(() => ({}));
     return isRec(got) ? got : {};
@@ -197,49 +205,80 @@ export class Api {
    * Get the bytes of a file. The code reads them as they come, thus `progress`
    * can tell how much came.
    *
+   * A download that brings no bytes for `wait` milliseconds counts as offline,
+   * and a download stops past `max` bytes (review A.7). Errors from the server
+   * keep their codes, as in `send` (review C.1.4).
+   *
    * @param path - The path after /api/v1/.
    * @param progress - The function that gets the number of bytes until now.
+   * @param max - The most bytes to accept.
    * @returns The bytes.
-   * @throws ApiError if the device is offline or the server gives an error.
+   * @throws ApiError if the device is offline, if the file is more than `max`
+   *   bytes (`too_large`), or if the server gives an error.
    */
   async download(
     path: string,
-    progress: (got: number) => void = () => {}
+    progress: (got: number) => void = () => {},
+    max = Infinity
   ): Promise<Uint8Array> {
-    let res: Response;
+    const stop = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    /** Stop the request and the read of its body. */
+    const end = () => {
+      stop.abort();
+      reader?.cancel().catch(() => {});
+    };
+    let idle = setTimeout(end, this.wait);
+    /** Start the wait again, because bytes came. */
+    const alive = () => {
+      clearTimeout(idle);
+      idle = setTimeout(end, this.wait);
+    };
     try {
-      res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
-        credentials: 'same-origin',
-      });
-    } catch {
-      throw new ApiError(0, 'offline');
-    }
-    if (!res.ok || !res.body)
-      throw new ApiError(
-        res.status,
-        res.status === 404 ? 'not_found' : 'server_error'
-      );
-    const parts: Uint8Array[] = [];
-    let got = 0;
-    const reader = res.body.getReader();
-    try {
-      for (;;) {
-        const {value, done} = await reader.read();
-        if (done) break;
-        parts.push(value);
-        got += value.length;
-        progress(got);
+      let res: Response;
+      try {
+        res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
+          credentials: 'same-origin',
+          signal: stop.signal,
+        });
+      } catch {
+        throw new ApiError(0, 'offline');
       }
-    } catch {
-      throw new ApiError(0, 'offline');
+      if (res.status === 404) throw new ApiError(404, 'not_found');
+      if (!res.ok || !res.body) throw await failure(res);
+      const parts: Uint8Array[] = [];
+      let got = 0;
+      reader = res.body.getReader();
+      try {
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) {
+            if (stop.signal.aborted) throw new ApiError(0, 'offline');
+            break;
+          }
+          alive();
+          got += value.length;
+          if (got > max) {
+            end();
+            throw new ApiError(0, 'too_large');
+          }
+          parts.push(value);
+          progress(got);
+        }
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw new ApiError(0, 'offline');
+      }
+      const out = new Uint8Array(got);
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.length;
+      }
+      return out;
+    } finally {
+      clearTimeout(idle);
     }
-    const out = new Uint8Array(got);
-    let at = 0;
-    for (const p of parts) {
-      out.set(p, at);
-      at += p.length;
-    }
-    return out;
   }
 
   /**

@@ -286,6 +286,9 @@ export function openKey(
 }
 
 /** The log of one workspace on this device, and the records that it makes. */
+// The number of copies that this page opened, for `version`.
+let openedCopies = 0;
+
 export class Workspace {
   readonly id: Bytes;
   readonly hex: string;
@@ -338,8 +341,15 @@ export class Workspace {
         readers.num(r.seq)
       );
     }
-    for (const r of db.selectObjects('select epoch, key from keys'))
-      this.keys.set(readers.num(r.epoch), readers.bytes(r.key));
+    // A stored key must agree with its commitment, at each open (review A.1).
+    // A key that does not is removed, and the server's sealed copy replaces it.
+    for (const r of db.selectObjects('select epoch, key from keys')) {
+      const [epoch, key] = [readers.num(r.epoch), readers.bytes(r.key)];
+      const c = this.state.keyCommitments.get(epoch);
+      if (c && wire.equal(wire.keyCommitment(id, epoch, key), c))
+        this.keys.set(epoch, key);
+      else db.exec({sql: 'delete from keys where epoch = ?', bind: [epoch]});
+    }
     for (const r of db.selectObjects('select device_id, last from device_seqs'))
       this.deviceSeqs.set(
         wire.hex(readers.bytes(r.device_id)),
@@ -985,6 +995,16 @@ export class Workspace {
     const envelope = wire.b64d(e.envelope);
     const nonce = wire.b64d(e.nonce);
     const ciphertext = wire.b64d(e.ciphertext);
+    // The envelope ends itself, and the nonce and the signature have fixed
+    // lengths. Thus the parts cannot move between them.
+    // A missing or bad signature counts as no bytes. The checks below judge it.
+    let signature: Bytes = new Uint8Array();
+    try {
+      signature = wire.b64d(e.signature);
+    } catch {}
+    const entryHash = wire.blake2b(
+      wire.concat(envelope, nonce, signature, ciphertext)
+    );
     /**
      * Save the verdict on the change.
      *
@@ -1004,7 +1024,7 @@ export class Workspace {
     ) => {
       this.db.exec({
         sql: `insert into changes (seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch,
-              client_time, verdict, server_fault) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              client_time, verdict, server_fault, entry_hash) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
           e.seq,
           readers.opt(readers.bytes)(env?.change_id) ?? null,
@@ -1019,6 +1039,7 @@ export class Workspace {
           readers.opt(readers.num)(env?.client_time) ?? null,
           code,
           serverFault ? 1 : 0,
+          entryHash,
         ],
       });
       return {code, env, payload, serverFault};
@@ -1268,14 +1289,17 @@ export class Workspace {
   private gen = 0;
   private all = 0;
   private gens = new Map<string, number>();
+  // A copy opened again gets new versions, so no kept result of the old copy
+  // matches (review C.1.1).
+  private readonly opened = ++openedCopies;
   /**
    * Get the count of the writes to the entities, the rollbacks and the outbox
-   * changes.
+   * changes. Two opened copies never give the same count.
    *
    * @returns The count.
    */
   get version(): number {
-    return this.gen;
+    return this.opened * 1e9 + this.gen;
   }
   /**
    * Get the version of a type.
@@ -1286,7 +1310,7 @@ export class Workspace {
    * @returns The version.
    */
   typeVersion(type: string): string {
-    return `${this.all}.${this.gens.get(type) ?? 0}`;
+    return `${this.opened}.${this.all}.${this.gens.get(type) ?? 0}`;
   }
   /**
    * Increase the counts after a write to an entity of a type.

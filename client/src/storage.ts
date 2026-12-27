@@ -110,23 +110,148 @@ export class Storage {
   }
 
   /**
-   * Make a database in memory that the device never keeps.
+   * Make an empty database in memory that the device never keeps.
    *
-   * It is empty, or it comes from the bytes of a file. It has the schema of
-   * this app. A check uses this for its copies.
+   * It has the schema of this app. A check uses this for its copies.
    *
    * @param schema - The steps of the schema.
-   * @param bytes - The bytes of a file, if there is one.
    * @returns The database.
-   * @throws Error if the bytes are not a database file, or are from a newer
-   *   version of the app.
    */
-  scratch(schema: string[], bytes?: Uint8Array): Db {
-    const db = bytes
-      ? this.openBytes(bytes)
-      : new this.sqlite3.oo1.DB(':memory:');
+  scratch(schema: string[]): Db {
+    const db = new this.sqlite3.oo1.DB(':memory:');
     migrate(db, schema);
     return db;
+  }
+
+  /**
+   * Copy the data of a file from another device into a new database.
+   *
+   * The device never uses the file itself, because a file can hold triggers,
+   * views or indexes that act on later changes (review A.1). The file must
+   * have exactly the tables and indexes of a saved copy, pass
+   * `integrity_check`, and have the correct type in each column. Then the
+   * known columns go into a new database that has the schema of this app.
+   *
+   * @param bytes - The bytes of the file.
+   * @param schema - The steps of the schema.
+   * @param checks - More checks of single tables, as SQL that counts the bad
+   *   rows of table `f.<name>`.
+   * @param after - Checks of the same form, on the new database after the
+   *   last schema step.
+   * @returns The new database, in memory. The caller closes it.
+   * @throws ForeignFile if the file is not a database file, is from a newer
+   *   version of the app, or does not pass a check.
+   */
+  adopt(
+    bytes: Uint8Array,
+    schema: string[],
+    checks: Record<string, string> = {},
+    after: Record<string, string> = {}
+  ): Db {
+    const s = this.sqlite3;
+    const db = new s.oo1.DB(':memory:');
+    try {
+      const p = db.pointer!;
+      for (const [op, on] of [
+        [s.capi.SQLITE_DBCONFIG_DEFENSIVE, 1],
+        [s.capi.SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0],
+        [s.capi.SQLITE_DBCONFIG_ENABLE_TRIGGER, 0],
+        [s.capi.SQLITE_DBCONFIG_ENABLE_VIEW, 0],
+      ] as const)
+        if (s.capi.sqlite3_db_config(p, op, on, 0))
+          throw new ForeignFile('the database cannot be made safe to read');
+      db.exec("attach ':memory:' as f");
+      const rc = s.capi.sqlite3_deserialize(
+        p,
+        'f',
+        s.wasm.allocFromTypedArray(bytes),
+        bytes.length,
+        bytes.length,
+        s.capi.SQLITE_DESERIALIZE_FREEONCLOSE |
+          s.capi.SQLITE_DESERIALIZE_READONLY
+      );
+      if (rc) throw new ForeignFile('the file inside is not a saved copy');
+      let version: number;
+      try {
+        version = Number(db.selectValue('pragma f.user_version'));
+      } catch {
+        throw new ForeignFile('the file inside is not a saved copy');
+      }
+      if (version > schema.length)
+        throw new ForeignFile('a newer version of the app made it', true);
+      migrate(db, schema.slice(0, version));
+      // The objects of the file must be the objects of this schema at its
+      // version. The statistics of the planner are not copied.
+      /**
+       * Read the objects of a schema, as text to compare.
+       *
+       * @param name - The schema: main or f.
+       * @returns The objects as JSON.
+       */
+      const objects = (name: string) =>
+        JSON.stringify(
+          db.selectArrays(
+            `select type, name, tbl_name, sql from ${name}.sqlite_schema where name not like 'sqlite_stat%' order by type, name`
+          )
+        );
+      let same: boolean;
+      try {
+        same = objects('f') === objects('main');
+      } catch {
+        same = false;
+      }
+      if (!same)
+        throw new ForeignFile('its tables are not the tables of a saved copy');
+      if (db.selectValue('pragma f.integrity_check') !== 'ok')
+        throw new ForeignFile('the file inside is damaged');
+      // The names come from this app's own schema, not from the file.
+      for (const t of db
+        .selectValues(
+          "select name from main.sqlite_schema where type = 'table' and name not like 'sqlite_%'"
+        )
+        .map(text)) {
+        const cols = db
+          .selectObjects(
+            `select name, type, "notnull" from pragma_table_info('${t}', 'main')`
+          )
+          .map(c => ({
+            name: text(c.name),
+            type: text(c.type).toLowerCase(),
+            notnull: !!c.notnull,
+          }));
+        const list = cols.map(c => `"${c.name}"`).join(', ');
+        const bad = [
+          ...cols.flatMap(c =>
+            TYPES[c.type]
+              ? [
+                  `typeof("${c.name}") not in ('${TYPES[c.type]}'${c.notnull ? '' : ", 'null'"})`,
+                ]
+              : []
+          ),
+          ...(checks[t] ? [checks[t]] : []),
+        ];
+        if (
+          bad.length &&
+          db.selectValue(
+            `select count(*) from f."${t}" where ${bad.join(' or ')}`
+          ) !== 0
+        )
+          throw new ForeignFile(`its table ${t} has wrong values`);
+        db.exec(
+          `insert into main."${t}" (${list}) select ${list} from f."${t}"`
+        );
+      }
+      db.exec('detach f');
+      migrate(db, schema);
+      for (const [t, bad] of Object.entries(after))
+        if (db.selectValue(`select count(*) from "${t}" where ${bad}`) !== 0)
+          throw new ForeignFile(`its table ${t} has wrong values`);
+      return db;
+    } catch (e) {
+      db.close();
+      if (e instanceof ForeignFile) throw e;
+      throw new ForeignFile('the file inside is not a saved copy');
+    }
   }
 
   /**
@@ -189,6 +314,48 @@ export class Storage {
     for (const db of this.dbs.values()) db.close();
     this.dbs.clear();
     await this.pool?.wipeFiles();
+  }
+}
+
+// The rows of a snapshot that adopt refuses, by table (review A.1). The
+// hashes of the change entries are checked after the last schema step,
+// thus a file from before them is refused (review A.2).
+export const SNAPSHOT_CHECKS = {
+  meta: "k <> 'applied_seq' or typeof(v) <> 'integer'",
+};
+export const SNAPSHOT_AFTER = {changes: 'entry_hash is null'};
+
+/**
+ * Read a value from SQLite as text.
+ *
+ * @param v - The value.
+ * @returns The text, or "" if the value is not text.
+ */
+const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+// The storage type that each declared type of a column holds.
+const TYPES: Record<string, string> = {
+  integer: 'integer',
+  text: 'text',
+  blob: 'blob',
+};
+
+/**
+ * The cause that the device did not use a file from another device.
+ *
+ * A `quiet` cause is not a fault.
+ */
+export class ForeignFile extends Error {
+  quiet: boolean;
+  /**
+   * Make the error.
+   *
+   * @param message - The cause, in words.
+   * @param quiet - True if the cause is not a fault.
+   */
+  constructor(message: string, quiet = false) {
+    super(message);
+    this.quiet = quiet;
   }
 }
 
@@ -326,6 +493,12 @@ export const DEVICE_SCHEMA = [
    alter table workspaces add column checked_at integer;
    alter table workspaces add column check_result text;
    alter table snapshot_notes add column dismissed integer not null default 0;`,
+  // The alerts of a batch of changes, by its first change. They go when the
+  // log holds the batch, also after a request with no response in time (review
+  // A.13, B.1.6).
+  `create table alerts_waiting (
+     workspace_id blob not null, change_id blob not null, data text not null, primary key (workspace_id, change_id)
+   );`,
 ];
 
 export const WORKSPACE_SCHEMA = [
@@ -359,4 +532,8 @@ export const WORKSPACE_SCHEMA = [
    drop index problems;
    create index problems on changes (seq) where server_fault = 1;`,
   `create index changes_by_entity on changes (entity_type, entity_id, seq);`,
+  // The hash of each change as the log gave it. A check compares the server's
+  // log with the log that this device checked (review A.2). Changes from
+  // before this step have none.
+  `alter table changes add column entry_hash blob;`,
 ];

@@ -2,7 +2,9 @@
 // - The app checks a waiting version before Reload.
 // - The app keeps the result for each version, for Settings.
 // - The ID that each service worker reports identifies its version.
-import {type Check, checkScript, LIST} from '../appcheck.ts';
+// - The app refuses a release older than one that ran on this device, until
+//   the user selects "Use this update" (review A.9, 11a).
+import {type Check, checkScript, compareVersions, LIST} from '../appcheck.ts';
 import {saved} from './util.ts';
 import * as readers from '../check.ts';
 
@@ -129,11 +131,48 @@ export async function checkWorker(w: ServiceWorker): Promise<Check> {
 /**
  * Get the check of the version that runs on this device.
  *
- * This is the check from the time when the device moved to this version.
+ * This is the check from the time when the device moved to this version. If
+ * it is a release, the device keeps it as a release that ran.
  *
  * @returns The kept check, or null if this version never had a check.
  */
 export async function thisVersion(): Promise<Kept | null> {
   const version = await askVersion(navigator.serviceWorker?.controller);
-  return (version && kept()[version]) || null;
+  const k = (version && kept()[version]) || null;
+  if (k?.check.state === 'release') ran(k.check.version);
+  return k;
+}
+
+/**
+ * Get the newest release that ran on this device.
+ *
+ * @returns The version, or null if no release ran.
+ */
+export const newestRan = (): string | null => saved.get('appcheck.newest');
+
+/**
+ * Keep the version that runs now, if it is a release newer than all the
+ * releases that ran on this device before.
+ *
+ * @param version - The release that runs now.
+ */
+export function ran(version: string): void {
+  const newest = newestRan();
+  if (!newest || compareVersions(version, newest) > 0)
+    saved.set('appcheck.newest', version);
+}
+
+/**
+ * Tell if a release is older than the newest release that ran on this device.
+ *
+ * @param check - The check of a version.
+ * @returns The newest release that ran, if the version is older. Else null.
+ */
+export function olderThanRan(check: Check | null): string | null {
+  const newest = newestRan();
+  return check?.state === 'release' &&
+    newest &&
+    compareVersions(check.version, newest) < 0
+    ? newest
+    : null;
 }
