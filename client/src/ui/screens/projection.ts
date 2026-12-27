@@ -353,12 +353,6 @@ export function whatIfScreen(app: App): TemplateResult {
   const list = w.scenarios;
   /** A place that a scenario gives money to. */
   type Place = Scenario['places'][number];
-  // All the places that the scenarios name, in the sequence in which they first
-  // occur.
-  const rows = new Map<string, Place>();
-  for (const s of list)
-    for (const x of s.places)
-      if (!rows.has(placeKey(x))) rows.set(placeKey(x), x);
   /**
    * Format the money that a place gets now.
    *
@@ -395,16 +389,6 @@ export function whatIfScreen(app: App): TemplateResult {
    */
   const left = (n: number) =>
     html`<span class="amt ${n < 0 ? 'over' : ''}">${money(n, c)}</span>`;
-  const nowLeft =
-    w.now.income -
-    [...rows.values()].reduce(
-      (t, x) =>
-        t +
-        (x.kind === 'account'
-          ? 0
-          : ((x.kind === 'head' ? w.now.head : w.now.group)[x.id] ?? 0)),
-      0
-    );
   /**
    * Make a draft from a scenario, and open the draft.
    *
@@ -426,8 +410,8 @@ export function whatIfScreen(app: App): TemplateResult {
       list.length
         ? html`<div class="numbers"><table><thead><tr><th></th><th></th><th>Now</th>${list.map(s => html`<th>${s.name} <button class="link" @click=${() => scenarioSheet(app, w, s)}>Edit</button></th>`)}</tr></thead>
       <tbody><tr><td>Income</td><td></td><td>${money(w.now.income, c)}</td>${list.map(s => html`<td>${money(s.income, c)}</td>`)}</tr>
-        ${[...rows.values()].map(x => html`<tr><td>${x.name ?? 'Gone'}</td><td></td><td>${now(x)}</td>${list.map(s => html`<td>${at(s, x)}</td>`)}</tr>`)}</tbody>
-      <tfoot><tr><th>Remaining</th><th></th><th>${left(nowLeft)}</th>${list.map(s => html`<th>${left(s.left)}</th>`)}</tr></tfoot></table></div>`
+        ${w.rows.map(x => html`<tr><td>${x.name ?? 'Gone'}</td><td></td><td>${now(x)}</td>${list.map(s => html`<td>${at(s, x)}</td>`)}</tr>`)}</tbody>
+      <tfoot><tr><th>Remaining</th><th></th><th>${left(w.now.left)}</th>${list.map(s => html`<th>${left(s.left)}</th>`)}</tr></tfoot></table></div>`
         : html`<p class="help">No scenarios yet. Each starts as a copy of now.</p>`
     }
     <div class="actions">${list.map(s => html`<button class="pill quiet" ?disabled=${app.busy} @click=${() => make(s)}>Make a draft from ${s.name}</button>`)}
