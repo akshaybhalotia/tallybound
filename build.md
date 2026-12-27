@@ -2203,6 +2203,38 @@ This is an external review of `main` at `6e709b9` (2026-12-27). As for the last 
 - **Left out:** one HTTPS connection for all pushes (it needs `requests` as a direct dependency), the queries of the reminders POST, model instances in GET log, and Range requests for snapshots. The GET of the join requests at each save, while an invite is open, also stays.
 
 
+### Structure (the fifth review's third pull request)
+
+- **C.3.4, vectors for the content rules:** `spec/vectors/content-v1.json` holds about 2,800 calls of the content rules. Each call has its change, the answers of the workspace to the questions that the rules asked, and the verdict. The calls come from `content.test.ts`. One call in 10 is also kept at each other rules version, thus each of the 27 versions has cases. `content_vectors.test.ts` plays them back. `bin/npm run vectors` writes the file again, and it gives the same bytes each time. Before, only the unit tests pinned the verdicts of old rules versions.
+- **C.2.4, who writes:** `rules-v1.json` holds `writes`, for each preset role and for some custom sets of scopes. The tests of the two sides compare their test (`writesWith`, `writes_with`) with it. At join, the device uses `writesWith` on the scopes of the role, not a list of role names.
+- **C.2.5, the snapshot limit:** `GET …/snapshots` gives `max_bytes`. The device uses the lower of it and its own limit. An upload over the limit gets 413 `too_big`, and the device waits 7 days, as for a copy that it found too large itself.
+- **The calls of the pages (C.3.3, part):** one table in `worker.ts` gives, for each call, if it is safe to run two times. `CALLS` and `SAFE_AGAIN` come from it. `openAlert` writes the seen alerts now, thus it is not safe to run two times. `upcomingReminders`, `entity` and `rotate` are not calls of the pages (C.1.13).
+- **C.1.6, optional readers:** `check.ts` gives `optStr`, `optNum`, `optBytes` and `optBool`. They replace 225 inline `readers.opt(...)` closures and the local copies in 16 files.
+- **C.2.9:** `months.lastDayOk(start, unit)` is the one test for a rule on the last day of the month. `addRule` now uses it too. The content rule keeps its own check, because it is part of rules version 27.
+- **C.2.13:** `wire.uuidHex()` reads a UUID as hex, with a check.
+- **C.2.7:** `wire.isFields()` is the one test of a map of fields.
+- **C.2.8:** the settings of a bank file are one list each in `statement.ts`, and `oneOf` is in `check.ts`.
+- **The digest's tables:** they are a list (`DIGESTED`). A test makes sure that each table and column of the schema is in it or in `NOT_DIGESTED`. `NOT_DIGESTED` holds the keys, `meta`, and the hash of each entry.
+- **Small:** `alertName` cuts with `clip()`, so an emoji at the cut stays whole. Three derived IDs use `wire.blake2b()`. The screens use `SQL_PATH`.
+
+**Choices made while building (structure):**
+
+- **The vectors come from the unit tests.** A recorder in the tests keeps each call of the rules and each question to the workspace. Thus the vectors become larger with the unit tests, and no second list of cases is necessary.
+- **The content rule for `last_day` stays as it is.** It is part of rules version 27. `lastDayOk` gives the same answer for the cases that reach it.
+
+**Held out, 2026-12-27:**
+
+- **The split of `Engine` (C.3.3), apart from the table of calls:** it moves about 14,000 lines, and each part needs a narrow port to the core. That is a pull request of its own, with no other change in it, so that a review can compare the code line for line.
+- **C.1.8, `bad_field` only for the fields of the author:** it changes what each device version accepts when a stored record has an unexpected type. That needs a rules version of its own. The new vectors now find each such change.
+- **C.3.6, codes and data from the engine and the server, with the sentences in `words.ts`:** it changes about 60 errors and their screens. A pull request of its own.
+- **C.1.7, typed results of the engine:** it changes about 270 reads in the screens. A pull request of its own.
+- **C.2.11, one generator for the pages of the log:** the three loops check different things (order, keys, and the kept pages of the check). One generator can change sync code that no test pins page by page.
+- **C.2.12, `countsIn` gives the head and the month:** it changes six money paths. It goes with C.1.1 of the last review (Budget maths in the engine).
+- **C.1.10 and C.2.6, an `ignored` flag for a later create:** it adds a column to the device schema and changes the Log. A pull request of its own.
+- **C.2.2, one `replayControl`:** the three copies give different errors on the snapshot path, the invite path and the workspace. One function can change the words of those errors.
+- **C.3.9, a list of codes (`CODES`):** the words test finds the codes with the TypeScript compiler, and it skips on a phone. The new vectors also show each code that the tests get to.
+- **The rest of C.1 to C.3 and the open items of the previous tables:** they are as the report lists them. None of them changes what a user sees.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
