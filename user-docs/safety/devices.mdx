@@ -96,9 +96,9 @@ Report a device lost if a different person can have it. A device that waits for 
 1. Open **Signed-in devices**.
 2. In the row of the device, tap **Report lost**.
 3. Read the sheet "Report [device] lost?".
-4. In **Your password, to lock your new keys**, type your password.
+4. In **Your password, to lock your new keys**, type your password. If your account has no password, the sheet says "Your account has no password. Tallybound asks you to confirm with a passkey." and has no password field.
 5. Tap **Report lost and replace keys**. The button shows "Replacing keys…".
-6. If the app asks, type your password and tap **Confirm**.
+6. If the app asks, type your password and tap **Confirm**. With no password, confirm with your passkey.
 7. The sheet "Your new recovery code" shows. Save the new code in a safe place.
 8. Tick "I saved it in a safe place", and tap **Done**.
 
@@ -119,6 +119,8 @@ If some changes did not sync, the sheet "[number] changes are not synced yet" op
 
 - To keep the changes, tap **Stay signed in**. Go online, let the changes sync, and then sign out.
 - To erase the changes, tap **Sign out and erase them**.
+
+If the sign-out or the lost report of a different device did not finish, the sheet also says so. Only this device can finish it. Tap **Stay signed in**, go to **Signed-in devices**, and tap **Finish** in the row of the device. Then sign out.
 
 :::caution
 If you tap **Sign out and erase them**, Tallybound erases the changes that did not sync. Nobody can get them back.

@@ -1,6 +1,15 @@
 - Unreleased
 
   - **Notifications about a bad saved copy write the day as the alert does,** for example "27 Dec".
+  - **Report lost with a passkey:** an account with no password confirms the report with a passkey.
+  - **A clear message after too many incorrect passwords:** "Too many incorrect passwords for this username. Sign in with your recovery code or a passkey, or try again after one hour."
+  - **Dismiss all asks first,** in the list of the changes that did not count.
+  - **An invite can work for 30 days at most.** The server refuses a longer one. The app makes 7-day invites.
+  - **Sign-out tells you about a device sign-out that did not finish.** Only this device can finish it.
+  - **Imports:** two accounts with the same name get the correct decimals. A device does not undo an import while another device still sends its rows. The progress is correct.
+  - **Corrections:** a name with a "." shows correctly in the Log. The CSV export uses the decimals of each account. A split head uses the plan in force. A sync error no longer stops a key change or the send of changes. The server checks the keys of each key change in a batch.
+  - **Less cost:** a snapshot download continues from where it stopped. A save does not ask for join requests each time. The reminder and log requests use fewer database queries. The server sends push messages on one connection.
+
   - **Faster:** a save in a household no longer waits for the copies in your personal books. A sync that changes nothing keeps what the screens have loaded. The Log loads again only when its data changes. The monthly check of a workspace waits for a minute with no change from you. It does not run while the device saves data or uses a cellular network, and the screens work while it runs. A device that was away starts from an earlier saved copy. A device does not upload a saved copy when a different device sent one in the last week. The password stretch frees its memory when it ends, and tells you if the device does not have enough memory.
   - **"Check this workspace" finds a log that the server changed:** if the server sends a different log, the device keeps its copy, blames no member, and tells the other earners: "‹Household›: the server's log is different from the one that “Partner”'s device checked. Open Tallybound to see it."
   - **The app tells you about an earlier version:** "This update is an earlier version (1.5.0 → 1.4.0)…", with "Keep this version" or "Use this update". About keeps a warning while the earlier version runs.
