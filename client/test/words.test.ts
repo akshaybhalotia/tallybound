@@ -573,9 +573,8 @@ test("a change that didn't count: a month's leftover, and a change to the worksp
 });
 
 test('refusals have words for every content type, workspace setting and code (review C.3.5, C.3.9)', async () => {
-  const {CODES, CONTENT_TYPES, WORKSPACE_FIELDS} = await import(
-    '../src/content.ts'
-  );
+  const {CODES, CONTENT_TYPES, WORKSPACE_FIELDS} =
+    await import('../src/content.ts');
   for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
   for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
   for (const c of CODES) assert.ok(w.worded.code(c), c);
@@ -584,20 +583,25 @@ test('refusals have words for every content type, workspace setting and code (re
 // The file is not on a phone (bin/device).
 const NODE_ONLY = {skip: !process.versions.node && 'needs Node'};
 
-test('each code that a content rule returns is in CODES', NODE_ONLY, async () => {
-  const {CODES} = await import('../src/content.ts');
-  const {readFileSync} = await import('node:fs');
-  const source = readFileSync(
-    new URL('../src/content.ts', import.meta.url),
-    'utf8'
-  );
-  const known = new Set<string>(CODES);
-  // A code is text that a rule returns directly, or as a branch of `?:`.
-  const code = /(?:return|\?|:)\s*\(?\s*'([a-z]+(?:_[a-z]+)*)'\s*\)?\s*[;:)\n,]/g;
-  for (const m of source.matchAll(code))
-    if (/^(?:[a-z]+_)+[a-z]+$|^skipped$/.test(m[1]) && !known.has(m[1]))
-      assert.fail(`${m[1]} is not in CODES`);
-});
+test(
+  'each code that a content rule returns is in CODES',
+  NODE_ONLY,
+  async () => {
+    const {CODES} = await import('../src/content.ts');
+    const {readFileSync} = await import('node:fs');
+    const source = readFileSync(
+      new URL('../src/content.ts', import.meta.url),
+      'utf8'
+    );
+    const known = new Set<string>(CODES);
+    // A code is text that a rule returns directly, or as a branch of `?:`.
+    const code =
+      /(?:return|\?|:)\s*\(?\s*'([a-z]+(?:_[a-z]+)*)'\s*\)?\s*[;:)\n,]/g;
+    for (const m of source.matchAll(code))
+      if (/^(?:[a-z]+_)+[a-z]+$|^skipped$/.test(m[1]) && !known.has(m[1]))
+        assert.fail(`${m[1]} is not in CODES`);
+  }
+);
 
 test("the server's log or file as the cause: no member is named (review A.2, A.3, 10a)", () => {
   assert.equal(

@@ -18,7 +18,12 @@ const MONTH_YEAR = new Intl.DateTimeFormat(LOCALE, {
  * @returns The date, on the first day for a month.
  */
 const at = (iso: string): Date =>
-  new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +(iso.slice(8, 10) || 1), 12);
+  new Date(
+    +iso.slice(0, 4),
+    +iso.slice(5, 7) - 1,
+    +(iso.slice(8, 10) || 1),
+    12
+  );
 
 /**
  * Write a day as its day and short month, for example "1 Dec".
