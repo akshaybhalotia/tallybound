@@ -49,6 +49,8 @@ export class App extends LitElement {
   busy = false;
   // The number of settings saves that wait until `busy` is false.
   waiting = 0;
+  // The settings saves that wait for the action that runs now (review C.1.21).
+  private idleWaiters: Array<() => void> = [];
   sheet: (() => TemplateResult) | null = null;
   signedOutBecause: '' | 'expired' | 'revoked' = '';
   // True if the app locked while it was open, because a different device
@@ -470,7 +472,19 @@ export class App extends LitElement {
     } finally {
       this.busy = false;
       this.requestUpdate();
+      for (const wake of this.idleWaiters.splice(0)) wake();
     }
+  }
+
+  /**
+   * Wait until the action that runs now is complete.
+   *
+   * @returns A promise that resolves when `busy` becomes false, or at once if
+   *   no action runs.
+   */
+  idle(): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise(r => this.idleWaiters.push(r));
   }
 
   /**
