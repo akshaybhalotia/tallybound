@@ -16,7 +16,7 @@ import {call, error, screenState, sentence} from '../util.ts';
 import type {Result} from '../../tallybound.ts';
 import {since, wsName} from '../words.ts';
 import {localDay} from '../../months.ts';
-import {SQL_MAX, VAR_TYPES} from '../../content.ts';
+import {SQL_MAX, SQL_PATH, VAR_TYPES} from '../../content.ts';
 import {type Cell, csv, fileName} from '../../exports.ts';
 import {
   prepare,
@@ -686,7 +686,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
     x &&
     (x.query !== kept.text ||
       JSON.stringify(x.vars ?? []) !== JSON.stringify(savedVars));
-  const content = {path: '/analytics/sql', query: kept.text, vars: savedVars};
+  const content = {path: SQL_PATH, query: kept.text, vars: savedVars};
   return html`${back}<h1 class="title">${x?.name ?? 'SQL console'}</h1>${made(app, s)}
     <div class="sql-grid" @ib-run=${go}>
       <div class="sql-main">

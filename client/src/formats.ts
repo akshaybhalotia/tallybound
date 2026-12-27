@@ -463,8 +463,8 @@ export function uuidText(b: Bytes): string {
  * @throws FormatError if the text is not a UUID.
  */
 export function uuidBytes(s: string): Bytes {
-  const h = s.replace(/-/g, '').toLowerCase();
-  if (!/^[0-9a-f]{32}$/.test(h)) throw new FormatError('not a UUID');
+  const h = wire.uuidHex(s);
+  if (!h) throw new FormatError('not a UUID');
   return wire.fromHex(h);
 }
 

@@ -3,6 +3,8 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
+  DIGESTED,
+  NOT_DIGESTED,
   chainOrder,
   digest,
   digestNow,
@@ -132,4 +134,25 @@ test('the check uses the pages of the log that it got before (review C.4.3)', ()
     [],
     'not when the kept pages start later'
   );
+});
+
+test('the hash covers each table and column of the schema (review C.2)', async () => {
+  const storage = await openStorage(false);
+  const db = storage.scratch(WORKSPACE_SCHEMA);
+  const tables = db
+    .selectValues(
+      "select name from sqlite_schema where type = 'table' and name not like 'sqlite_%' order by name"
+    )
+    .map(String);
+  assert.deepEqual(
+    tables,
+    [...DIGESTED.map(([t]) => t), ...NOT_DIGESTED.tables].toSorted()
+  );
+  const changes = db
+    .selectValues("select name from pragma_table_info('changes')")
+    .map(String)
+    .toSorted();
+  const named = DIGESTED.find(([t]) => t === 'changes')![1];
+  assert.deepEqual(changes, [...named, ...NOT_DIGESTED.changes].toSorted());
+  db.close();
 });

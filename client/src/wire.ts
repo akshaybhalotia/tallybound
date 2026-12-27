@@ -202,7 +202,7 @@ export type Fields = {[key: string]: Value};
  * @param v - The value.
  * @returns True if the value is a map.
  */
-export function isFields(v: Value | undefined): v is Fields {
+export function isFields(v: unknown): v is Fields {
   return (
     typeof v === 'object' &&
     v !== null &&
@@ -332,26 +332,10 @@ export function decodeStored(data: Uint8Array): Fields {
     allowIndefinite: false,
     allowBigInt: false,
   });
-  if (!isStored(value)) throw new WireError('the data must be a map');
+  if (!isFields(value)) throw new WireError('the data must be a map');
   return value;
 }
 
-/**
- * Tell if a stored value is a map.
- *
- * The code checked its contents when it first decoded it.
- *
- * @param value - The decoded value.
- * @returns True if the value is a map.
- */
-function isStored(value: unknown): value is Fields {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !(value instanceof Uint8Array)
-  );
-}
 
 /**
  * Decode canonical CBOR, and stop with an error if the bytes are not canonical
@@ -390,6 +374,17 @@ export function decode(data: Uint8Array): Fields {
 }
 
 // --- hashes, key derivation, passwords ---------------------------------------
+
+/**
+ * Read a UUID as hex (review C.2.13).
+ *
+ * @param s - The UUID, with or without hyphens.
+ * @returns The 32 hex digits in lower case, or null if it is not a UUID.
+ */
+export function uuidHex(s: string): string | null {
+  const h = s.replaceAll('-', '').toLowerCase();
+  return /^[0-9a-f]{32}$/.test(h) ? h : null;
+}
 
 /**
  * Calculate a BLAKE2b hash.

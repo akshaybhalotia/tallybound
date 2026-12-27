@@ -331,6 +331,16 @@ export const addMonths = (ym: string, n: number): string => {
 export const monthEnd = (ym: string): string =>
   `${ym.slice(0, 7)}-${String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, '0')}`;
 /**
+ * Tell if a rule can repeat on the last day of the month: only every month or
+ * year, and only from a last day (review A.23). The one test (review C.2.9).
+ *
+ * @param start - The first day of the rule, as YYYY-MM-DD.
+ * @param unit - The unit of the rule: "d", "w", "m" or "y".
+ * @returns True if it can.
+ */
+export const lastDayOk = (start: string, unit: string | undefined): boolean =>
+  (unit === 'm' || unit === 'y') && monthEnd(start) === start;
+/**
  * Calculate what the month of a budget head got: given, plus moved in, minus
  * moved out.
  *

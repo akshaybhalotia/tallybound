@@ -22,6 +22,7 @@ import {
 import {headEntryRow} from './budget.ts';
 import {viewBar, viewList, type Numbers} from '../views.ts';
 import {decimal} from '../../exports.ts';
+import {SQL_PATH} from '../../content.ts';
 import * as readers from '../../check.ts';
 
 /** The data that the engine gives for `analytics`, for a range of months. */
@@ -367,7 +368,7 @@ export function analytics(app: App): TemplateResult {
       ${item('/analytics/trends', 'Trends', "Each head's spends against what it got")}
       ${item('/analytics/pivot', 'Pivot', 'Pick the rows, the columns and the figure')}
       ${item('/analytics/tags', 'Tags', 'Every tag, and the entries with it')}
-      ${app.hasConsole && may(app, 'console') ? item('/analytics/sql', 'SQL console', 'Ask your own questions, in SQL') : nothing}</div>
+      ${app.hasConsole && may(app, 'console') ? item(SQL_PATH, 'SQL console', 'Ask your own questions, in SQL') : nothing}</div>
     ${viewList(app, item)}`;
 }
 
