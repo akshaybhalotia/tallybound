@@ -5545,3 +5545,38 @@ test('version 28: a stored field of the wrong type stops the sync, and is not ba
     'bad_field'
   );
 });
+
+test("the answer of a target in a draft's plan (version 20): its kind and the fields that the kind needs (review C.1.11)", () => {
+  const plan = whole({draft: acct(60), head: acct(50)});
+  /**
+   * Check an update to the answer of the plan of a head in a draft.
+   *
+   * @param answer - The `answer` field.
+   * @returns The code of the problem, or null if there is no problem.
+   */
+  const at = (answer: Fields) =>
+    v3(
+      'draft_head',
+      'update',
+      {answer},
+      plan,
+      ctx(),
+      RULES_VERSION,
+      '35'.repeat(16)
+    );
+  assert.equal(at({}), null, 'no answer');
+  assert.equal(at({choice: 'pause'}), null);
+  assert.equal(at({choice: 'raise', target: 5000}), null);
+  assert.equal(at({choice: 'raise', target: 5000, by: '2027-06-01'}), null);
+  assert.equal(at({choice: 'more_time', by: '2027-06-01'}), null);
+  assert.equal(
+    at({choice: 'more_time'}),
+    'bad_field',
+    'more time needs a month'
+  );
+  assert.equal(at({choice: 'raise'}), 'bad_field', 'a raise needs a target');
+  assert.equal(at({choice: 'pause', target: 5000}), 'bad_field');
+  assert.equal(at({choice: 'stop', by: '2027-06-01'}), 'bad_field');
+  assert.equal(at({choice: 'later'}), 'bad_field');
+  assert.equal(at({choice: 'pause', month: '2027-06-01'}), 'bad_field');
+});

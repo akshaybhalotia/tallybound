@@ -448,6 +448,59 @@ export const HEAD_KINDS = ['monthly', 'yearly', 'years', 'target'];
  */
 const count: FieldRule = v => Number.isSafeInteger(v) && readers.num(v) >= 0;
 /**
+ * Make a rule for a map with the given fields.
+ *
+ * @param spec - The rule for each field.
+ * @param need - The fields that must be there.
+ * @returns The rule.
+ */
+const fieldsOf =
+  (spec: Record<string, FieldRule>, need: string[]): FieldRule =>
+  (v, rules) =>
+    isMap(v) &&
+    need.every(k => k in v) &&
+    Object.keys(v).every(k => Object.hasOwn(spec, k) && spec[k](v[k], rules));
+/**
+ * Make a rule for a list.
+ *
+ * @param item - The rule for each item.
+ * @param max - The maximum length.
+ * @param key - A field that must be different in each item, if there is one.
+ * @returns The rule.
+ */
+const listOf =
+  (item: FieldRule, max: number, key?: string): FieldRule =>
+  (v, rules) =>
+    Array.isArray(v) &&
+    v.length <= max &&
+    v.every(x => item(x, rules)) &&
+    (!key ||
+      new Set(v.map(x => hexOf(readers.bytes(fields(x)[key])))).size ===
+        v.length);
+/**
+ * Make a rule for a map that has exactly the given fields.
+ *
+ * @param spec - The rule for each field.
+ * @returns The rule.
+ */
+const exactly = (spec: Record<string, FieldRule>): FieldRule =>
+  fieldsOf(spec, Object.keys(spec));
+/**
+ * Make a rule for a list of parts that total SHARES, or an empty list.
+ *
+ * Each part names a different item in the field `key` (review C.1.11).
+ *
+ * @param key - The field that names the item: "member" or "head".
+ * @param max - The maximum length.
+ * @returns The rule.
+ */
+const partsOf =
+  (key: string, max: number): FieldRule =>
+  (v, rules) =>
+    listOf(exactly({[key]: ref, part: whole(1, SHARES)}), max, key)(v, rules) &&
+    (list(v).length === 0 ||
+      fieldsList(v).reduce((t, x) => t + readers.num(x.part), 0) === SHARES);
+/**
  * Check the parts of the members.
  *
  * Each member occurs one time, and the parts add up to SHARES. An empty list
@@ -457,20 +510,7 @@ const count: FieldRule = v => Number.isSafeInteger(v) && readers.num(v) >= 0;
  * @param rules - The rules version of the change.
  * @returns True if the value obeys the rule.
  */
-const shares: FieldRule = (v, rules) =>
-  Array.isArray(v) &&
-  v.length <= 100 &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      ref(x.member, rules) &&
-      whole(1, SHARES)(x.part, rules)
-  ) &&
-  (v.length === 0 ||
-    fieldsList(v).reduce((sum, x) => sum + readers.num(x.part), 0) ===
-      SHARES) &&
-  new Set(v.map(x => hexOf(readers.bytes(fields(x).member)))).size === v.length;
+const shares: FieldRule = partsOf('member', 100);
 /**
  * Check the shares of a head for when the members change (version 9).
  *
@@ -480,17 +520,13 @@ const shares: FieldRule = (v, rules) =>
  * @param rules - The rules version of the change.
  * @returns True if the value obeys the rule.
  */
-const reshared: FieldRule = (v, rules) =>
-  Array.isArray(v) &&
-  v.length <= 100 &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      date(x.from, rules) &&
-      shares(x.shares, rules) &&
-      list(x.shares).length > 0
-  );
+const reshared: FieldRule = listOf(
+  exactly({
+    from: date,
+    shares: (x, rules) => shares(x, rules) && list(x).length > 0,
+  }),
+  100
+);
 /**
  * Check the heads of the share for a month (version 9).
  *
@@ -500,16 +536,10 @@ const reshared: FieldRule = (v, rules) =>
  * @param rules - The rules version of the change.
  * @returns True if the value obeys the rule.
  */
-const shareHeads: FieldRule = (v, rules) =>
-  Array.isArray(v) &&
-  v.length <= 100 &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      text(NAME_MAX)(x.name, rules) &&
-      count(x.amount, rules)
-  );
+const shareHeads: FieldRule = listOf(
+  exactly({name: text(NAME_MAX), amount: count}),
+  100
+);
 
 /**
  * Check the ratio of Home: the parts of the members from a day on.
@@ -523,15 +553,7 @@ const shareHeads: FieldRule = (v, rules) =>
  */
 const ratio: FieldRule = (v, rules) =>
   Array.isArray(v) &&
-  v.length <= 100 &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      date(x.from, rules) &&
-      shares(x.shares, rules) &&
-      list(x.shares).length > 0
-  ) &&
+  reshared(v, rules) &&
   v.every(
     (x, i) =>
       i === 0 ||
@@ -549,19 +571,34 @@ const ratio: FieldRule = (v, rules) =>
  */
 const expected: FieldRule = (v, rules) =>
   Array.isArray(v) &&
-  v.length <= 100 &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      date(x.from, rules) &&
-      positive(x.amount, rules)
-  ) &&
+  listOf(exactly({from: date, amount: positive}), 100)(v, rules) &&
   v.every(
     (x, i) =>
       i === 0 ||
       readers.str(fields(x).from) > readers.str(fields(v[i - 1]).from)
   );
+/**
+ * Check one choice of a target: its kind, and the new target and month that
+ * the kind needs (review C.1.11).
+ *
+ * @param x - The choice.
+ * @param rules - The rules version of the change.
+ * @returns True if the choice obeys the rule.
+ * @throws Malformed if the kind is not text.
+ */
+const choiceOk = (x: Fields, rules: number): boolean =>
+  CHOICES.includes(readers.str(x.choice)) &&
+  (x.choice === 'raise' ? positive(x.target, rules) : !('target' in x)) &&
+  (x.choice === 'more_time' || (x.choice === 'raise' && 'by' in x)
+    ? date(x.by, rules)
+    : !('by' in x));
+/**
+ * Count the fields of one choice of a target.
+ *
+ * @param x - The choice.
+ * @returns 1 for the kind, plus 1 each for a new target and a new month.
+ */
+const choiceKeys = (x: Fields): number => 1 + +('target' in x) + +('by' in x);
 /**
  * Check the answer of a target in the plan of a draft (version 20, 10a).
  *
@@ -572,13 +609,7 @@ const expected: FieldRule = (v, rules) =>
  */
 const answer: FieldRule = (v, rules) =>
   (isMap(v) && !Object.keys(v).length) ||
-  (isMap(v) &&
-    CHOICES.includes(readers.str(v.choice)) &&
-    (v.choice === 'raise' ? positive(v.target, rules) : !('target' in v)) &&
-    (v.choice === 'more_time' || (v.choice === 'raise' && 'by' in v)
-      ? date(v.by, rules)
-      : !('by' in v)) &&
-    Object.keys(v).length === 1 + +('target' in v) + +('by' in v));
+  (isMap(v) && choiceOk(v, rules) && Object.keys(v).length === choiceKeys(v));
 // Version 20: what a draft or a model holds for a budget head. The plan of a
 // draft can also hold the answer of a target and a note (10a).
 const PLAN: Record<string, FieldRule> = {
@@ -732,19 +763,8 @@ const stopRule: FieldRule = (v, rules) =>
     (v.how === 'close' ||
       (Array.isArray(v.into) &&
         v.into.length >= 1 &&
-        v.into.length <= 20 &&
         (v.how === 'split' || v.into.length === 1) &&
-        v.into.every(
-          x =>
-            isMap(x) &&
-            Object.keys(x).length === 2 &&
-            ref(x.head, rules) &&
-            whole(1, SHARES)(x.part, rules)
-        ) &&
-        fieldsList(v.into).reduce((t, x) => t + readers.num(x.part), 0) ===
-          SHARES &&
-        new Set(v.into.map(x => hexOf(readers.bytes(fields(x).head)))).size ===
-          v.into.length)));
+        partsOf('head', 20)(v.into, rules))));
 // Version 22 (step 5, part 3): the places of a what-if scenario (15a). Each
 // place is a head, group or account. It has an amount (in the main currency,
 // 8a), a part of the income in SHARES, or the rest (6a, PR 3). Each place
@@ -884,6 +904,8 @@ const daySets: FieldRule = (v, rules) =>
       ym(x.from) &&
       (x.rule === 'last_working' || ('day' in x && whole(1, 31)(x.day, rules)))
   );
+// One month that started early: the month, and the day it started on.
+const earlyStart = exactly({month: x => ym(x), on: date});
 /**
  * Check the months that started early.
  *
@@ -895,13 +917,7 @@ const earlyStarts: FieldRule = (v, rules) =>
   Array.isArray(v) &&
   v.length <= 400 &&
   ascending(fieldsList(v), 'month') &&
-  v.every(
-    x =>
-      isMap(x) &&
-      Object.keys(x).length === 2 &&
-      ym(x.month) &&
-      date(x.on, rules)
-  );
+  v.every(x => earlyStart(x, rules));
 /**
  * Check the list of what a model changed.
  *
@@ -956,12 +972,8 @@ const choices: FieldRule = (v, rules) =>
     x =>
       isMap(x) &&
       date(x.month, rules) &&
-      CHOICES.includes(readers.str(x.choice)) &&
-      (x.choice === 'raise' ? positive(x.target, rules) : !('target' in x)) &&
-      (x.choice === 'more_time' || (x.choice === 'raise' && 'by' in x)
-        ? date(x.by, rules)
-        : !('by' in x)) &&
-      Object.keys(x).length === 2 + +('target' in x) + +('by' in x)
+      choiceOk(x, rules) &&
+      Object.keys(x).length === 1 + choiceKeys(x)
   );
 // The accounts that a member lets a household use (version 6), on the profile
 // of the member. Each ID is the ID of the personal account of the member.
@@ -1049,36 +1061,6 @@ export const EXPORT_KINDS = ['csv', 'json', 'db'];
 export const AUTO_EVERY = ['off', 'week', 'month'];
 export const AUTO_TO = ['download', 'folder', 'bucket'];
 export const MY_EXPORTS_MAX = 400;
-/**
- * Make a rule for a map with the given fields.
- *
- * @param spec - The rule for each field.
- * @param need - The fields that must be there.
- * @returns The rule.
- */
-const fieldsOf =
-  (spec: Record<string, FieldRule>, need: string[]): FieldRule =>
-  (v, rules) =>
-    isMap(v) &&
-    need.every(k => k in v) &&
-    Object.keys(v).every(k => Object.hasOwn(spec, k) && spec[k](v[k], rules));
-/**
- * Make a rule for a list.
- *
- * @param item - The rule for each item.
- * @param max - The maximum length.
- * @param key - A field that must be different in each item, if there is one.
- * @returns The rule.
- */
-const listOf =
-  (item: FieldRule, max: number, key?: string): FieldRule =>
-  (v, rules) =>
-    Array.isArray(v) &&
-    v.length <= max &&
-    v.every(x => item(x, rules)) &&
-    (!key ||
-      new Set(v.map(x => hexOf(readers.bytes(fields(x)[key])))).size ===
-        v.length);
 const autoExport = fieldsOf({every: oneOf(AUTO_EVERY), to: oneOf(AUTO_TO)}, [
   'every',
   'to',
@@ -1677,28 +1659,43 @@ export const sideAmount = (e: Fields, side: string): number =>
 
 // Debts between members (version 16). `paid_by` paid for `paid_for`, who owes
 // the money. In a settle entry, `paid_by` returns the money to `paid_to`.
-const DEBT: Record<string, Field> = {
-  paid_by: {rule: ref, fixed: true},
-  paid_for: {rule: ref, fixed: true},
+const OWED: Record<string, Field> = {
   amount: {rule: positive},
   currency: {rule: currency, fixed: true},
   minor: {rule: minor, fixed: true},
   date: {rule: date},
   note: {rule: note, optional: true},
+};
+const DEBT: Record<string, Field> = {
+  paid_by: {rule: ref, fixed: true},
+  paid_for: {rule: ref, fixed: true},
+  ...OWED,
   batch: {rule: ref, optional: true, fixed: true},
   recorded_by: {rule: ref, fixed: true},
 };
 const SETTLE: Record<string, Field> = {
   paid_by: {rule: ref, fixed: true},
   paid_to: {rule: ref, fixed: true},
-  amount: {rule: positive},
-  currency: {rule: currency, fixed: true},
-  minor: {rule: minor, fixed: true},
-  date: {rule: date},
-  note: {rule: note, optional: true},
+  ...OWED,
   transfer: {rule: ref, optional: true, fixed: true},
   recorded_by: {rule: ref, fixed: true},
 };
+/**
+ * Tell if a new record names another member than its author in `made_by`
+ * (review C.1.11).
+ *
+ * @param x - The record after the change, or null.
+ * @param was - The record before the change, or null for a create.
+ * @param ctx - The context of the change.
+ * @returns True if a create names another member.
+ * @throws Malformed if `made_by` is not an ID.
+ */
+const madeByOther = (
+  x: Fields | null,
+  was: Fields | null,
+  ctx: Context
+): boolean =>
+  !was && !!x && !!ctx.author && !sameId(readers.bytes(x.made_by), ctx.author);
 /**
  * Make the check for a debt or a settle entry.
  *
@@ -3303,8 +3300,7 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (v, was, id, ctx) => {
       const by = ctx.author;
-      if (!was && v && by && !sameId(readers.bytes(v.made_by), by))
-        return 'bad_field';
+      if (madeByOther(v, was, ctx)) return 'bad_field';
       if (
         was &&
         by &&
@@ -3349,10 +3345,7 @@ const ENTITIES: Record<string, EntityRule> = {
       made_by: {rule: ref, fixed: true},
     },
     deletable: true,
-    check: (x, was, id, ctx) =>
-      !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
-        ? 'bad_field'
-        : null,
+    check: (x, was, id, ctx) => (madeByOther(x, was, ctx) ? 'bad_field' : null),
   },
 
   // Version 25 (step 6, part 3): an export of the full workspace that a member
@@ -3365,10 +3358,7 @@ const ENTITIES: Record<string, EntityRule> = {
       made_by: {rule: ref, fixed: true},
     },
     deletable: false,
-    check: (x, was, id, ctx) =>
-      !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
-        ? 'bad_field'
-        : null,
+    check: (x, was, id, ctx) => (madeByOther(x, was, ctx) ? 'bad_field' : null),
   },
   // An account that balanced: the day of the statement, the balance of the bank
   // (signed as held) and the entries that it ticked. It does not change.
