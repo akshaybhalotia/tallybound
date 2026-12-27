@@ -8,6 +8,7 @@
 import {
   fields,
   fieldsList,
+  isFields as isMap,
   list,
   same,
   type Fields,
@@ -392,17 +393,7 @@ export const GROUP_COLOURS = [
   'pink',
 ];
 export const HEAD_KINDS = ['monthly', 'yearly', 'years', 'target'];
-/**
- * Tell if a value is a map.
- *
- * @param x - The value.
- * @returns True if the value is a map.
- */
-const isMap = (x: Value): x is Fields =>
-  typeof x === 'object' &&
-  x !== null &&
-  !Array.isArray(x) &&
-  !(x instanceof Uint8Array);
+
 /**
  * Check a count: an integer that is not negative.
  *

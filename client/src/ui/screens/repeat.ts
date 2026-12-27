@@ -8,7 +8,7 @@ import type * as wire from '../../wire.ts';
 import {call, error, loadOnce, screenState, sentence} from '../util.ts';
 import {isoDay} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
-import {localDay} from '../../months.ts';
+import {lastDayOk, localDay} from '../../months.ts';
 import {EMI_RULE_KEYS, EVERY_MAX} from '../../repeat.ts';
 import {historyLink} from './history.ts';
 import * as readers from '../../check.ts';
@@ -150,11 +150,7 @@ export function repeatRows(
   };
   const day = +date.slice(8, 10);
   const late = r.unit === 'm' || r.unit === 'y' ? day >= 29 : false;
-  const monthEnd = (() => {
-    const d = new Date(`${date}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
-    return d.getUTCDate() === 1;
-  })();
+  const monthEnd = lastDayOk(date, 'm');
   return html`<label class="field switch"><span>Repeats</span><input type="checkbox" role="switch" aria-label="Repeats" .checked=${r.on} ?disabled=${!app.online}
       @change=${(e: Event) => set('on', readers.elementOf(e.target, HTMLInputElement).checked)}></label>
     ${
@@ -216,11 +212,7 @@ export async function saveRepeating(
       `Repeat every 1 to ${EVERY_MAX} days, weeks, months or years`
     );
   const {date: _d, due: _due, ...entry} = fields;
-  const monthEnd = (() => {
-    const d = new Date(`${readers.str(fields.date, 'date')}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 1);
-    return d.getUTCDate() === 1;
-  })();
+
   const keep =
     kind === 'emi'
       ? Object.fromEntries(
@@ -232,7 +224,7 @@ export async function saveRepeating(
     entry: keep,
     every,
     unit: r.unit,
-    last_day: r.lastDay && monthEnd && (r.unit === 'm' || r.unit === 'y'),
+    last_day: r.lastDay && lastDayOk(readers.str(fields.date, 'date'), r.unit),
     weekends: r.weekends,
     ask: r.ask,
     first: fields,

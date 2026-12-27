@@ -112,7 +112,7 @@ import {
 import {
   fixedMonth,
   flowMonth,
-  monthEnd,
+  lastDayOk,
   got,
   headInMain,
   monthDays,
@@ -8041,7 +8041,8 @@ export class Engine {
         : {
             every: r.every!,
             unit: r.unit!,
-            ...(r.last_day ? {last_day: true} : {}),
+            // The one test (review C.2.9).
+            ...(r.last_day && lastDayOk(start, r.unit) ? {last_day: true} : {}),
           }),
       ...(r.follows ? {follows: wire.fromHex(r.follows)} : {}),
     };
@@ -8095,9 +8096,8 @@ export class Engine {
     if (!old) throw new Refused('that rule is gone', 'no_rule');
     const nid = f.newId();
     const unit = c.unit ?? readers.optStr(old.unit);
-    // Only from the end of a month (review A.23).
     const lastDay =
-      (c.last_day ?? old.last_day === true) && monthEnd(from) === from;
+      (c.last_day ?? old.last_day === true) && lastDayOk(from, unit);
     const rule: wire.Fields = {
       kind: old.kind,
       entry: this.withMain(
@@ -8115,9 +8115,7 @@ export class Engine {
         : {
             every: c.every ?? old.every,
             unit: unit!,
-            ...(lastDay && (unit === 'm' || unit === 'y')
-              ? {last_day: true}
-              : {}),
+            ...(lastDay ? {last_day: true} : {}),
           }),
     };
     // A rule from before version 24 can lack the amount in the main currency,
@@ -8958,15 +8956,11 @@ export class Engine {
       if (prefs.off.includes(kind) || due < today) return;
       const at = localTime(day, prefs.at);
       const id = uuid(
-        sodium.crypto_generichash(
-          16,
-          wire.concat(
+        wire.blake2b(wire.concat(
             ws.id,
             entity,
             new TextEncoder().encode(`${kind}:${due}:${when}`)
-          ),
-          null
-        )
+          ), null, 16)
       );
       out.push({
         id,
@@ -9057,14 +9051,10 @@ export class Engine {
         !done(cur)
       ) {
         const id = uuid(
-          sodium.crypto_generichash(
-            16,
-            wire.concat(
+          wire.blake2b(wire.concat(
               ws.id,
               new TextEncoder().encode(`export:${cur}:${until}`)
-            ),
-            null
-          )
+            ), null, 16)
         );
         out.push({
           id,
@@ -17127,6 +17117,25 @@ export function logDifference(a: Db, b: Db, upTo: number): number | null {
   return null;
 }
 
+// The tables in the hash: name, columns (empty for all), order. The hash of
+// each entry is left out: copies from before it have none. A test checks that
+// each table and column of the schema is here or in NOT_DIGESTED (review C.2).
+export const DIGESTED: Array<[string, string[], string]> = [
+  ['control', [], 'seq'],
+  [
+    'changes',
+    'seq change_id author device_id entity_type entity_id action payload seen_seq epoch client_time verdict server_fault'.split(
+      ' '
+    ),
+    'seq',
+  ],
+  ['entities', [], 'entity_type, entity_id'],
+  ['fields', [], 'entity_type, entity_id, field'],
+  ['device_seqs', [], 'device_id'],
+];
+// What the hash leaves out: each copy opens its own keys, meta holds the seq.
+export const NOT_DIGESTED = {tables: ['keys', 'meta'], changes: ['entry_hash']};
+
 /**
  * Calculate a hash of the contents of a database, read in order, to compare
  * two copies.
@@ -17142,21 +17151,7 @@ export function logDifference(a: Db, b: Db, upTo: number): number | null {
 function* digestSteps(db: Db): Generator<void, string> {
   const h = sodium.crypto_generichash_init(null, 32);
   const te = new TextEncoder();
-  // The hash of each entry is left out: copies from before it have none.
-  const tables: Array<[string, string[], string]> = [
-    ['control', [], 'seq'],
-    [
-      'changes',
-      'seq change_id author device_id entity_type entity_id action payload seen_seq epoch client_time verdict server_fault'.split(
-        ' '
-      ),
-      'seq',
-    ],
-    ['entities', [], 'entity_type, entity_id'],
-    ['fields', [], 'entity_type, entity_id, field'],
-    ['device_seqs', [], 'device_id'],
-  ];
-  for (const [t, named, order] of tables) {
+  for (const [t, named, order] of DIGESTED) {
     // The names come from this list and from the schema of this app.
     const cols = named.length
       ? named
@@ -17267,10 +17262,8 @@ export function keptAfter(
  * @param latest - The snapshot.
  * @returns The device ID as hex, or zeros.
  */
-const snapshotDevice = (latest: {device_id?: string}): string => {
-  const id = (latest.device_id ?? '').replaceAll('-', '').toLowerCase();
-  return /^[0-9a-f]{32}$/.test(id) ? id : '00'.repeat(16);
-};
+const snapshotDevice = (latest: {device_id?: string}): string =>
+  wire.uuidHex(latest.device_id ?? '') ?? '00'.repeat(16);
 /**
  * Make the name of a member for a push notification.
  *
@@ -17283,10 +17276,8 @@ const snapshotDevice = (latest: {device_id?: string}): string => {
 const alertName = (name: unknown): string => {
   const cut =
     typeof name === 'string'
-      ? name
-          .split(/[\p{P}\p{S}]/u)[0]
-          .trim()
-          .slice(0, 30)
+      ? // clip() keeps whole characters (an emoji is two UTF-16 units).
+        clip(name.split(/[\p{P}\p{S}]/u)[0].trim(), 30)
       : '';
   return cut ? `“${cut}”` : 'A member';
 };
@@ -17559,7 +17550,7 @@ const zone = (): string =>
  * @returns The ID, as a UUID.
  */
 const alertId = (change: Bytes, to: Bytes): string =>
-  uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
+  uuid(wire.blake2b(wire.concat(change, to), null, 16));
 /**
  * Change the ID fields from hex to bytes, for the log.
  *

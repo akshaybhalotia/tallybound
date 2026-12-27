@@ -239,7 +239,7 @@ export function checkMaker(
   at: rules.State,
   now: rules.State
 ): Maker {
-  const device = latest.device_id.replaceAll('-', '').toLowerCase();
+  const device = wire.uuidHex(latest.device_id) ?? '';
   const cert = at.devices.get(device);
   if (!cert || cert.revoked)
     throw new NotUsed('the device that made it was not a current device then');
