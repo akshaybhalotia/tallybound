@@ -5,6 +5,7 @@ import {modelsFor, modelsOf} from '../src/models.ts';
 import {givenInMain, monthStart, type Schedule} from '../src/months.ts';
 import {
   expectedAt,
+  placeAmounts,
   ratioAt,
   shareUpdate,
   totalsOver,
@@ -118,4 +119,25 @@ test('the shares that a member copies, and the fields that change (review C.1.19
   });
   assert.deepEqual(shareUpdate(had, {...had, amount: 12}), {amount: 12});
   assert.deepEqual(shareUpdate(had, had), {});
+});
+
+test('the amount of each place of a scenario: as given, a part, or the rest (review C.1.22)', () => {
+  const out = placeAmounts(10_000, [
+    {kind: 'head', id: 'a', amount: 2_500},
+    {kind: 'head', id: 'b', part: 3_333},
+    {kind: 'account', id: 'c', rest: true},
+    {kind: 'group', id: 'd'},
+  ]);
+  assert.deepEqual(
+    out.map(p => p.n),
+    [2_500, 3_333, 4_167, 0]
+  );
+  assert.equal(
+    placeAmounts(1_000, [
+      {kind: 'head', id: 'a', amount: 1_500},
+      {kind: 'head', id: 'b', rest: true},
+    ])[1].n,
+    0,
+    'the rest is never below zero'
+  );
 });
