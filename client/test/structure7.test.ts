@@ -5,6 +5,9 @@ import {modelsFor, modelsOf} from '../src/models.ts';
 import {givenInMain, monthStart, type Schedule} from '../src/months.ts';
 import {
   expectedAt,
+  foldLogRows,
+  logPeople,
+  type LogRow,
   placeAmounts,
   ratioAt,
   shareUpdate,
@@ -139,5 +142,50 @@ test('the amount of each place of a scenario: as given, a part, or the rest (rev
     ])[1].n,
     0,
     'the rest is never below zero'
+  );
+});
+
+// A row of the Log, for the tests.
+const row = (x: Partial<LogRow> & {seq: number}): LogRow => ({
+  at: 0,
+  by: 'u1',
+  type: 'income',
+  action: 'create',
+  ...x,
+});
+
+test('the Log folds the deletes of an undo and the parts of a debt batch (review C.1.16)', () => {
+  const rows = [
+    row({seq: 1, type: 'import', id: 'i', fields: {}}),
+    row({seq: 2, action: 'delete', fields: {import: 'i'}}),
+    row({seq: 3, action: 'delete', by: 'u2', fields: {import: 'i'}}),
+    row({seq: 4, type: 'import', id: 'i', action: 'update'}),
+    row({
+      seq: 5,
+      type: 'debt',
+      id: 'd1',
+      fields: {batch: 'b', paid_for: 'u3', amount: 4},
+    }),
+    row({
+      seq: 6,
+      type: 'debt',
+      id: 'd2',
+      fields: {batch: 'b', paid_for: 'u4', amount: 6},
+    }),
+  ];
+  foldLogRows(rows);
+  assert.deepEqual(
+    rows.map(r => r.seq),
+    [1, 3, 4, 6],
+    'only the deletes of the member who did the undo fold'
+  );
+  assert.equal(rows[3].total, 10);
+  assert.deepEqual(rows[3].parts, [
+    {id: 'd1', paid_for: 'u3', amount: 4},
+    {id: 'd2', paid_for: 'u4', amount: 6},
+  ]);
+  assert.deepEqual(
+    [...logPeople([...rows, row({seq: 7, by: null, member: 'u5'})])].toSorted(),
+    ['u1', 'u2', 'u3', 'u4', 'u5']
   );
 });

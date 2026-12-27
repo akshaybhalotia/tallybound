@@ -391,6 +391,85 @@ export interface LogRow {
   addedAt?: number | null;
   repeat?: RuleSummary;
 }
+
+/**
+ * Fold rows of the Log together.
+ *
+ * - The deletes of an undo go into the row of the import, if the member who
+ *   did the undo made them.
+ * - Debts recorded together are one row (1a): the row of the newest part,
+ *   with all the parts.
+ *
+ * @param rows - The rows of the Log, with the oldest first. The function
+ *   changes the list.
+ * @throws Malformed if a field has an incorrect type.
+ */
+export function foldLogRows(rows: LogRow[]): void {
+  const undoneBy = new Map(
+    rows
+      .filter(r => r.type === 'import' && r.action === 'update')
+      .map(r => [r.id, r.by])
+  );
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    const imp = r.fields?.import;
+    if (
+      r.action === 'delete' &&
+      ENTRY_TYPES.includes(r.type) &&
+      typeof imp === 'string' &&
+      imp &&
+      undoneBy.get(imp) === r.by
+    )
+      rows.splice(i, 1);
+  }
+  // Debts recorded together are one row (1a): the row of the newest part,
+  // with all the parts.
+  const batches = new Map<string, LogRow[]>();
+  for (const r of rows) {
+    const batch = r.fields?.batch;
+    if (r.type === 'debt' && r.action === 'create' && batch)
+      batches.set(readers.str(batch, 'batch'), [
+        ...(batches.get(readers.str(batch)) ?? []),
+        r,
+      ]);
+  }
+  for (const parts of batches.values()) {
+    const keep = parts.at(-1)!;
+    keep.parts = parts.map(r => ({
+      id: readers.str(r.id, 'id'),
+      paid_for: readers.str(r.fields?.paid_for, 'paid_for'),
+      amount: readers.num(r.fields?.amount, 'amount'),
+    }));
+    keep.total = parts.reduce(
+      (n, r) => n + readers.num(r.fields?.amount, 'amount'),
+      0
+    );
+    for (const r of parts.slice(0, -1)) rows.splice(rows.indexOf(r), 1);
+  }
+}
+
+/**
+ * Find the user IDs that the rows of the Log name.
+ *
+ * @param rows - The rows of the Log.
+ * @returns The user IDs, as hex.
+ */
+export function logPeople(rows: LogRow[]): Set<string> {
+  return new Set(
+    rows.flatMap(r =>
+      [
+        r.by,
+        r.member,
+        r.fields?.whose,
+        r.fields?.paid_by,
+        r.fields?.paid_for,
+        r.fields?.paid_to,
+        ...(r.parts ?? []).map(x => x.paid_for),
+      ].filter((x): x is string => typeof x === 'string' && !!x)
+    )
+  );
+}
+
 /** The summary of a recurring rule (Engine.ruleSummary). */
 export type RuleSummary = {
   id: string;

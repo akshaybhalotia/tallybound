@@ -114,6 +114,8 @@ import {
   chainOrder,
   draftTotals,
   expectedAt,
+  foldLogRows,
+  logPeople,
   ratioAt,
   totalsOver,
   entryInMain,
@@ -5320,8 +5322,55 @@ export abstract class EnginePlans extends EngineMoney {
       if (c.action === 'delete') gone.add(key);
       if (c.action === 'restore') gone.delete(key);
     }
-    // A draft that became live tells if a close in it did not occur. The cause
-    // is that the head was not at zero on the first day of its month (5, PR 2).
+    this.markOpenCloses(ws, rows, now, today);
+    foldLogRows(rows);
+    for (const r of rows)
+      if (r.type === 'import' && r.key)
+        r.accountNames = readers
+          .listOf(now.get(r.key)!.accounts, readers.bytes)
+          .map(a => this.accountName(ws, a));
+    // The rows of an entry open the entry as it is now, with who added it.
+    for (const r of rows) {
+      if (!ENTRY_TYPES.includes(r.type) || r.key === undefined) continue;
+      Object.assign(r, {
+        now: fieldsOut(r.type, now.get(r.key)!),
+        gone: gone.has(r.key),
+        addedBy: made.get(r.key)?.by ?? null,
+        addedAt: made.get(r.key)?.at ?? null,
+      });
+    }
+    this.addRepeats(ws, rows);
+    rows.push(...this.memberRows(ws));
+    rows.sort((a, b) => b.seq - a.seq);
+    const ids = logPeople(rows);
+    const names = await this.nameMap(hex, ws, ids);
+    const roles: Record<string, string> = {};
+    for (const r of rows) if (r.role) roles[r.role] = this.roleName(ws, r.role);
+    const seen =
+      Number(
+        this.db.selectValue('select log_seen from workspaces where id = ?', [
+          ws.id,
+        ]) ?? 0
+      ) || ws.appliedSeq; // Never shown before: nothing is new.
+    return {rows, names, roles, seen, applied: ws.appliedSeq};
+  }
+  /**
+   * Tell, in the row of a draft that became live, which closes in it did not
+   * occur. The cause is that the head was not at zero on the first day of its
+   * month (5, PR 2).
+   *
+   * @param ws - The workspace.
+   * @param rows - The rows of the Log. The function changes them.
+   * @param now - The fields of each record, by its key.
+   * @param today - The date of today.
+   * @throws Malformed if a field has an incorrect type.
+   */
+  private markOpenCloses(
+    ws: Workspace,
+    rows: LogRow[],
+    now: Map<string, wire.Fields>,
+    today: string
+  ): void {
     const all = rows.some(r => r.type === 'model')
       ? this.allMonths(ws, today)
       : null;
@@ -5345,67 +5394,20 @@ export abstract class EnginePlans extends EngineMoney {
           minor: readers.num(x.fields.minor, 'minor'),
         }));
     }
-    // The deletes of an undo also go into the row of the import. These are the
-    // deletes by the member who did the undo.
-    const undoneBy = new Map(
-      rows
-        .filter(r => r.type === 'import' && r.action === 'update')
-        .map(r => [r.id, r.by])
-    );
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const r = rows[i];
-      const imp = r.fields?.import;
-      if (
-        r.action === 'delete' &&
-        ENTRY_TYPES.includes(r.type) &&
-        typeof imp === 'string' &&
-        imp &&
-        undoneBy.get(imp) === r.by
-      )
-        rows.splice(i, 1);
-    }
-    // Debts recorded together are one row (1a): the row of the newest part,
-    // with all the parts.
-    const batches = new Map<string, LogRow[]>();
-    for (const r of rows) {
-      const batch = r.fields?.batch;
-      if (r.type === 'debt' && r.action === 'create' && batch)
-        batches.set(readers.str(batch, 'batch'), [
-          ...(batches.get(readers.str(batch)) ?? []),
-          r,
-        ]);
-    }
-    for (const parts of batches.values()) {
-      const keep = parts.at(-1)!;
-      keep.parts = parts.map(r => ({
-        id: readers.str(r.id, 'id'),
-        paid_for: readers.str(r.fields?.paid_for, 'paid_for'),
-        amount: readers.num(r.fields?.amount, 'amount'),
-      }));
-      keep.total = parts.reduce(
-        (n, r) => n + readers.num(r.fields?.amount, 'amount'),
-        0
-      );
-      for (const r of parts.slice(0, -1)) rows.splice(rows.indexOf(r), 1);
-    }
-    for (const r of rows)
-      if (r.type === 'import' && r.key)
-        r.accountNames = readers
-          .listOf(now.get(r.key)!.accounts, readers.bytes)
-          .map(a => this.accountName(ws, a));
-    // The rows of an entry open the entry as it is now, with who added it.
-    for (const r of rows) {
-      if (!ENTRY_TYPES.includes(r.type) || r.key === undefined) continue;
-      Object.assign(r, {
-        now: fieldsOut(r.type, now.get(r.key)!),
-        gone: gone.has(r.key),
-        addedBy: made.get(r.key)?.by ?? null,
-        addedAt: made.get(r.key)?.at ?? null,
-      });
-    }
-    // "Recurring" (10a): an entry that a rule made tells so. The rows of the
-    // rule also show the rule.
-    // Make the summary once for each rule, not for each row (review C.4.7).
+  }
+
+  /**
+   * Add to each row of an entry or a rule the summary of its rule.
+   *
+   * "Recurring" (10a): an entry that a rule made tells so. The rows of the
+   * rule also show the rule.
+   * Make the summary once for each rule, not for each row (review C.4.7).
+   *
+   * @param ws - The workspace.
+   * @param rows - The rows of the Log. The function changes them.
+   * @throws Malformed if a field has an incorrect type.
+   */
+  private addRepeats(ws: Workspace, rows: LogRow[]): void {
     const summaries = new Map<string, RuleSummary | null>();
     /**
      * Get the summary of a rule, and keep it for the next row.
@@ -5434,6 +5436,18 @@ export abstract class EnginePlans extends EngineMoney {
       const s = rid && summary(rid);
       if (s) r.repeat = s;
     }
+  }
+
+  /**
+   * Make the rows of the Log for the members that joined, left, were removed
+   * or got a new role.
+   *
+   * @param ws - The workspace.
+   * @returns The rows.
+   * @throws Malformed if a field has an incorrect type.
+   */
+  private memberRows(ws: Workspace): LogRow[] {
+    const out: LogRow[] = [];
     for (const r of ws.db.selectObjects(
       'select seq, body from control order by seq'
     )) {
@@ -5448,7 +5462,7 @@ export abstract class EnginePlans extends EngineMoney {
           : b.type === 'role'
             ? readers.str(b.role)
             : null;
-      rows.push({
+      out.push({
         seq: readers.num(r.seq, 'seq'),
         at: readers.num(b.time, 'time'),
         by: wire.hex(readers.bytes(b.signer)),
@@ -5458,30 +5472,7 @@ export abstract class EnginePlans extends EngineMoney {
         role,
       });
     }
-    rows.sort((a, b) => b.seq - a.seq);
-    const ids = new Set(
-      rows.flatMap(r =>
-        [
-          r.by,
-          r.member,
-          r.fields?.whose,
-          r.fields?.paid_by,
-          r.fields?.paid_for,
-          r.fields?.paid_to,
-          ...(r.parts ?? []).map(x => x.paid_for),
-        ].filter((x): x is string => typeof x === 'string' && !!x)
-      )
-    );
-    const names = await this.nameMap(hex, ws, ids);
-    const roles: Record<string, string> = {};
-    for (const r of rows) if (r.role) roles[r.role] = this.roleName(ws, r.role);
-    const seen =
-      Number(
-        this.db.selectValue('select log_seen from workspaces where id = ?', [
-          ws.id,
-        ]) ?? 0
-      ) || ws.appliedSeq; // Never shown before: nothing is new.
-    return {rows, names, roles, seen, applied: ws.appliedSeq};
+    return out;
   }
 
   /**
