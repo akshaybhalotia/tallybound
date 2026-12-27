@@ -8,11 +8,11 @@ import os
 import re
 import time
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import make_password
-from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -31,7 +31,14 @@ from tallybound.http import (
 from workspaces import log as wslog
 from workspaces.models import Membership
 
-from .models import Device, Pairing, ServerSettings, SigninReset, User
+from .models import (
+    Device,
+    Pairing,
+    ServerSettings,
+    SigninChallenge,
+    SigninReset,
+    User,
+)
 
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
 # The minimum values from protocol.md: Argon2id, 256 MiB and 3 passes.
@@ -272,7 +279,13 @@ def salt(request):
     # sign-in (review A.13). Each username gets a challenge, also a username
     # that no account has.
     challenge = os.urandom(32)
-    cache.set(f"signin-challenge:{challenge.hex()}", username, SIGNIN_CHALLENGE_SECONDS)
+    now = timezone.now()
+    SigninChallenge.objects.filter(expires_at__lt=now).delete()
+    SigninChallenge.objects.create(
+        challenge=challenge,
+        username=username,
+        expires_at=now + timedelta(seconds=SIGNIN_CHALLENGE_SECONDS),
+    )
     if user:
         kdf = {
             "salt": wire.b64e(bytes(user.kdf_salt)),
@@ -461,10 +474,12 @@ def _proven(d, username: str, user: User, device_id: uuid.UUID) -> bool:
         )
     except wire.WireError:
         return False
-    if cache.get(f"signin-challenge:{challenge.hex()}") != username:
+    # A challenge is for one use only. The delete finds and uses it at once.
+    used, _ = SigninChallenge.objects.filter(
+        challenge=challenge, username=username, expires_at__gt=timezone.now()
+    ).delete()
+    if not used:
         return False
-    # A challenge is for one use only.
-    cache.delete(f"signin-challenge:{challenge.hex()}")
     row = Device.objects.filter(
         id=device_id, user=user, revoked_at__isnull=True
     ).first()

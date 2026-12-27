@@ -110,7 +110,7 @@
     "opens_to": "0202020202020202020202020202020202020202020202020202020202020202"
   },
   "client_formats": {
-    "note": "Every box is nonce (24 bytes) \u2016 XChaCha20-Poly1305 ciphertext, with the associated data shown.",
+    "note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown.",
     "umk_by_password": {
       "user_id": "33333333333333333333333333333333",
       "key": "1515151515151515151515151515151515151515151515151515151515151515",
@@ -167,5 +167,23 @@
       "fragment": "Hh4eHh4eHh4eHh4eHh4e.Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8",
       "code": "3RF1-W7GY-3RF1-W7GY-3RF1-W7GY"
     }
+  },
+  "snapshot": {
+    "note": "The signing input, the associated data of the first piece, and the key of the file: crypto_kdf_derive_from_key(32, 1, \"snapshot\", workspace key) (review A.14, A.15).",
+    "workspace_id": "11111111111111111111111111111111",
+    "seq": 600,
+    "epoch": 2,
+    "blob_hash": "f325c379b1f6675727336eba29296e45eaf3aeb4a8bfd6e78255f295b75b52af",
+    "signing_input": "74616c6c79626f756e642f736e617073686f742f763111111111111111111111111111111111000000000000025800000002f325c379b1f6675727336eba29296e45eaf3aeb4a8bfd6e78255f295b75b52af",
+    "file_ad": "74616c6c79626f756e642f736e617073686f742d66696c652f763111111111111111111111111111111111000000000000025800000002",
+    "workspace_key": "0202020202020202020202020202020202020202020202020202020202020202",
+    "file_key": "549d14cbaec394d0045ad3c46fd6b0bf2035d43da10a10ec1ebfa4a676ea3f41"
+  },
+  "signin_device": {
+    "note": "The bytes that a device signs at sign-in (review A.13, A.14).",
+    "challenge": "0707070707070707070707070707070707070707070707070707070707070707",
+    "device_id": "44444444444444444444444444444444",
+    "username": "first-user",
+    "signing_input": "74616c6c79626f756e642f7369676e696e2d6465766963652f763107070707070707070707070707070707070707070707070707070707070707074444444444444444444444444444444466697273742d75736572"
   }
 }

@@ -66,30 +66,42 @@ class PushTests(TestCase):
         self.assertEqual(post(self.c, "push/subscription", SUB).json(), {"ok": True})
         self.assertEqual(PushSubscription.objects.count(), 1)
 
-    def reminder(self, client, recipient, send_at, workspace=None, change_id=None):
-        """Send one sealed reminder to the server.
+    def reminder(
+        self, client, recipient, send_at, workspace=None, change_id=None, n=1, rid=None
+    ):
+        """Send sealed reminders to the server.
 
-        :param client: The test client that sends the reminder.
-        :param recipient: The user ID of the member that gets the reminder.
-        :param send_at: The time at which the server must send it.
+        :param client: The test client that sends the reminders.
+        :param recipient: The user ID of the member that gets them.
+        :param send_at: The time at which the server must send them.
         :param workspace: The workspace ID. None gives the personal workspace
             of the owner.
-        :param change_id: The queued change that the reminder is for, or None.
+        :param change_id: The queued change that they are for, or None.
+        :param n: The number of reminders in the request.
+        :param rid: The ID of the reminder. None gives a new ID, or for a
+            queued change, the ID from the change and the recipient.
         :returns: The response of the server.
         """
+        if rid is None and change_id:
+            rid = uuid.UUID(
+                bytes=wire.blake2b(
+                    change_id.bytes + uuid.UUID(str(recipient)).bytes, size=16
+                )
+            )
         return post(
             client,
             "reminders",
             {
                 "reminders": [
                     {
-                        "id": str(uuid.uuid4()),
+                        "id": str(rid or uuid.uuid4()),
                         "workspace_id": str(workspace or self.owner.personal_id),
                         "recipient": str(recipient),
                         "send_at": ms(send_at),
                         "sealed": wire.b64e(os.urandom(120)),
                         **({"change_id": str(change_id)} if change_id else {}),
                     }
+                    for _ in range(n)
                 ]
             },
         )
@@ -149,24 +161,48 @@ class PushTests(TestCase):
         )
         self.assertEqual(codes, [200, 200, 429])
 
+    def test_a_request_more_than_the_limit_stores_nothing_and_uses_up_nothing(self):
+        ws = self.shared()
+        with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
+            big = self.reminder(
+                self.c, self.outsider.user_id, timezone.now(), ws.id, n=3
+            )
+            small = self.reminder(
+                self.c, self.outsider.user_id, timezone.now(), ws.id, n=2
+            )
+        self.assertEqual((big.status_code, small.status_code), (429, 200))
+        self.assertEqual(Reminder.objects.filter(workspace=ws).count(), 2)
+
     def test_a_queued_occurrences_alerts_are_not_limited_by_the_hour_and_go_with_it(
         self,
     ):
         ws = self.shared()
         mine = self.queued(ws, self.owner.user_id)
+        at = mine.release_at
         with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
-            to = self.outsider.user_id
             codes = [
-                self.reminder(
-                    self.c, to, timezone.now(), ws.id, mine.change_id
-                ).status_code
-                for _ in range(4)
+                self.reminder(self.c, to, at, ws.id, mine.change_id).status_code
+                for to in [self.outsider.user_id] * 3 + [self.owner.user_id]
             ]
         self.assertEqual(codes, [200] * 4, "exempt from the cap (review A.25)")
+        # One for each change and recipient, near the time of the change. Thus
+        # one change cannot carry a flood of alerts (review A.16).
+        self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 2)
+        for kw in (
+            {"rid": uuid.uuid4()},
+            {"send_at": timezone.now()},
+        ):
+            r = self.reminder(
+                self.c,
+                self.outsider.user_id,
+                kw.get("send_at", at),
+                ws.id,
+                mine.change_id,
+                rid=kw.get("rid"),
+            )
+            self.assertEqual(r.json()["error"], "bad_field", kw)
         theirs = self.queued(ws, self.outsider.user_id)
-        r = self.reminder(
-            self.c, self.outsider.user_id, timezone.now(), ws.id, theirs.change_id
-        )
+        r = self.reminder(self.c, self.outsider.user_id, at, ws.id, theirs.change_id)
         self.assertEqual(
             r.json()["error"], "bad_field", "only for your own queued occurrence"
         )
@@ -187,7 +223,7 @@ class PushTests(TestCase):
             ).json()
 
         self.assertEqual(withdraw(self.co)["withdrawn"], 0)
-        self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 4)
+        self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 2)
         self.assertEqual(withdraw(self.c)["withdrawn"], 1)
         self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 0)
 

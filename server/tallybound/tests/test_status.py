@@ -1,11 +1,13 @@
 """Test the status of the server, its version history and its hashes."""
 
+import io
 import json
 import tempfile
 from pathlib import Path
 from unittest import mock
 
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -88,19 +90,10 @@ class StatusTests(TestCase):
                 ),
             },
         )
-        self.assertEqual(s["started"], "2026-01-05T11:00:00+00:00")
-        self.assertGreater(s["uptime_s"], 0)
-        self.assertEqual(
-            s["deployments"],
-            [
-                {
-                    "version": "v1.4.0",
-                    "commit": RELEASE["commit"],
-                    "first_started": "2026-01-05T11:00:00+00:00",
-                }
-            ],
-        )
-        self.assertEqual(s["migrations"]["accounts"], "0002_serverversion")
+        # The start, the uptime and the deployments help an attacker more than
+        # a device (review A.12). server_report shows the deployments.
+        self.assertFalse({"started", "uptime_s", "deployments"} & set(s))
+        self.assertEqual(s["migrations"]["accounts"], "0003_signinchallenge")
         self.assertEqual(set(s["migrations"]), {"accounts", "workspaces", "push"})
 
     def test_a_local_build_says_dev_and_offers_no_image(self):
@@ -118,9 +111,11 @@ class StatusTests(TestCase):
             about.build.cache_clear()
             with mock.patch.dict("os.environ", {about.STARTED: started}):
                 about.record_version()
-        rows = self.laptop.get("/api/v1/status").json()["deployments"]
+        out = io.StringIO()
+        call_command("server_report", stdout=out)
+        rows = out.getvalue().split("Deployments\n")[1].splitlines()
         self.assertEqual(
-            [(r["version"], r["first_started"][:10]) for r in rows],
+            [(r.split()[0], r.split()[-2]) for r in rows],
             [("v1.4.0", "2026-12-20"), ("v1.3.0", "2026-12-01")],
         )
         self.assertEqual(

@@ -3,17 +3,17 @@
 from django.core.management.base import BaseCommand
 from django.db.models import Count, Max, Q
 
-from accounts.models import User
+from accounts.models import ServerVersion, User
 from workspaces.models import LogEntry, Workspace
 
 
 class Command(BaseCommand):
-    """Show the users, devices, workspaces and number of entries."""
+    """Show the users, devices, workspaces, entries and deployments."""
 
     help = (
-        "Show the data on the server: users, devices, workspaces and the number "
-        "of entries. The report shows only metadata, because the other data is "
-        "encrypted."
+        "Show the data on the server: users, devices, workspaces, the number "
+        "of entries and the deployments. The report shows only metadata, "
+        "because the other data is encrypted."
     )
 
     def handle(self, **options):
@@ -50,3 +50,9 @@ class Command(BaseCommand):
                 f"  {w.id}  {w.kind:<9}  members {members}  entries {w.last_seq}"
             )
         self.stdout.write(f"Total log entries: {LogEntry.objects.count()}")
+        self.stdout.write("Deployments")
+        for v in ServerVersion.objects.order_by("-first_started")[:20]:
+            self.stdout.write(
+                f"  {v.version:<12} {v.commit[:12] or '-':<12} "
+                f"first started {v.first_started:%Y-%m-%d %H:%M}"
+            )
