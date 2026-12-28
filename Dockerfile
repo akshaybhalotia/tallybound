@@ -23,7 +23,7 @@ FROM build AS dev
 RUN uv sync --locked
 
 # The app (client/): the hardened Node image of Docker builds it. Only the built files go into the runtime image.
-FROM dhi.io/node:26-dev@sha256:35170de8ad8e3c0871c51b3375c08f4b9bdeae18c7c146ab79bbdd983ccb8d8d AS client
+FROM dhi.io/node:26-dev@sha256:ab82fa9c4424d4371abb93bba8d0683e444c212d1be82bfc2a4302eef123dcf6 AS client
 WORKDIR /client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -35,7 +35,7 @@ RUN npm run build
 # The user guide (user-docs/): Starlight builds it into static pages, with a search index (docs-site/). The server
 # sends it at /docs/. The pages name the version, and link to the guides of all versions on GitHub Pages.
 # .github/workflows/pages.yml builds this stage for each version, with a different base path.
-FROM dhi.io/node:26-dev@sha256:35170de8ad8e3c0871c51b3375c08f4b9bdeae18c7c146ab79bbdd983ccb8d8d AS docs
+FROM dhi.io/node:26-dev@sha256:ab82fa9c4424d4371abb93bba8d0683e444c212d1be82bfc2a4302eef123dcf6 AS docs
 WORKDIR /docs-site
 COPY docs-site/package.json docs-site/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
