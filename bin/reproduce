@@ -4,7 +4,7 @@
 # (README, "Checking a release's image").
 #   bin/reproduce [--no-cache] [--compare] [platform]   platform: linux/amd64 or linux/arm64 (default: this computer's)
 # With --compare, on the tag of a release, the script also gets the digests of the release for that platform and
-# compares them.
+# compares them. If only the guide's search index is different, the script tells so (.github/scripts/compare_release.py).
 # Before the first run, make a buildx builder that writes OCI images: docker buildx create --use
 set -eu
 cd "$(dirname "$0")/.."
@@ -38,5 +38,12 @@ echo "$ref ($arch): manifest $theirs, config $their_config"
 if [ "$their_config" = "$config" ]; then
   [ "$theirs" = "$manifest" ] && echo "Same image." || echo "Same contents. The manifests are different only because a different BuildKit compressed the layers."
 else
-  echo "Different contents." >&2; exit 1
+  # Pagefind names the files of the guide's search index differently on a different computer. Compare all the rest.
+  command -v python3 >/dev/null || { echo "Different contents. To compare the files, install python3 and run again." >&2; exit 1; }
+  status=0; python3 .github/scripts/compare_release.py "$out/image.tar" "ghcr.io/$repo" "$theirs" || status=$?
+  case $status in
+    0) echo "Same contents, except the search index of the user guide (docs-site/dist/pagefind: the .pf_index and .pf_meta files and pagefind-entry.json). Pagefind names these files differently on a different computer. All the other files are the same, also the code of Pagefind." ;;
+    1) echo "Different contents." >&2; exit 1 ;;
+    *) echo "Different contents. The script could not compare the files." >&2; exit 1 ;;
+  esac
 fi
