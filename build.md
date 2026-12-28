@@ -2435,6 +2435,17 @@ This pull request does the items of the screens that parts 4 and 5 held out, whe
 - **The Analytics pages and the danger sheets (C.1.21), and the month's day filed as `model` (C.1.8).** These wait for a decision by the owner.
 - **`SAFE_AGAIN` is written by hand (carried).** As part 3 tells.
 
+### Backlog of the fifth review (2026-12-28)
+
+The owner stopped the structure work of the fifth review after part 6, to continue to the release. Simplification stays important. These items wait for a later pull request:
+
+- **The month's day gets its own notification kind (C.1.8).** The owner decided yes on 2026-12-28. The words stay as they are. A schema step changes the kind of the notifications that each device keeps.
+- **The Analytics pages and the danger sheets share a structure (C.1.21).** The owner decided yes on 2026-12-28. The 4 Analytics pages share one structure, and the 22 danger sheets share one structure. The owner sees each changed text before the change.
+- **The other reads in the screens (about 150),** as part 5 tells. Debts, the columns of an import and the answers of a draft must have a typed shape first.
+- **The SQL console keeps its data with its own key,** as part 5 tells.
+- **`SAFE_AGAIN` is written by hand.** A list made from the calls needs a flag on each call in `TABLE`, as part 3 tells.
+- **The lower-value items of C.1 to C.3** that the parts did not name.
+
 ## Step 7: snapshots
 
 A new device, and the device of a viewer at each open, starts from a saved copy of the workspace. Thus, it does not replay all the changes. The questions were in two rounds on 2026-12-23, and the checklist of PR 1 was on 2026-12-24. There are two pull requests. The first makes, examines and uses snapshots. The second adds the section in Backups, and Check this workspace.
