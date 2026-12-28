@@ -225,6 +225,10 @@ The script builds only from the committed files, as the release does. It prints 
 
 `--compare` gets the digests of the release for the same platform, and tells you if they are the same.
 
+Pagefind makes the search index of the user guide. On a different computer, it names the files of the index differently. Thus, if the contents are different, `--compare` gets the different layers from the registry and compares all their files. If only the data files of the search index are different, it tells "Same contents, except the search index of the user guide". The code of Pagefind must be the same. This check needs `python3`.
+
+The tag `v0.1.0` has an earlier `bin/reproduce` that does not do this check. For that release, get the newer scripts after `git checkout v0.1.0`: `git checkout main -- bin/reproduce .github/scripts/compare_release.py`. These files do not go into the image. When you are done, go back with `git checkout main`.
+
 ### Checking the app's updates
 
 Tallybound encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:

@@ -98,7 +98,7 @@ Do these items one time, before the first tag:
 10. Deploy the release to the servers that you run ([DEPLOYING.md, "Update to a new release"](../../DEPLOYING.md#update-to-a-new-release)).
 
 **Result:**
-- `gh attestation verify` passes, and `bin/reproduce --compare` tells "Same image." or "Same contents.".
+- `gh attestation verify` passes, and `bin/reproduce --compare` tells "Same image.", "Same contents." or "Same contents, except the search index of the user guide".
 - `releases.json` has an entry with `version` `v<version>`.
 - The workflow `Pages` passed. The site has the folder `v<version>/`, and the version line of its pages names `v<version>`.
 - `/api/v1/status` shows `version` `v<version>`, the commit of the tag, and the `image` of the release.
