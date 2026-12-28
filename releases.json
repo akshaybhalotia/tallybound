@@ -1,0 +1,11 @@
+{
+ "releases": [
+  {
+   "version": "v0.1.0",
+   "commit": "70761b101a9315650c6f39892bdc17143ebc147e",
+   "published": "2026-12-28T05:00:47+00:00",
+   "client_sha256": "68b2f6b48a72e7e94e9aa570c778d84ac2e5ea66163df9e2b2b2e1b1e931c1c9",
+   "sw_sha256": "da1f5caf2fb1698f2fab914d1f33b3417e4412deec22d5566c1e61f898460d29"
+  }
+ ]
+}
