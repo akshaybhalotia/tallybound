@@ -1,5 +1,7 @@
 - Unreleased
 
+- 0.1.0 (2026-12-28)
+
   - **The What-if page and the Log use the same budget model as the Budget** when a month starts before its usual day.
   - **Notifications about a bad saved copy write the day as the alert does,** for example "27 Dec".
   - **Report lost with a passkey:** an account with no password confirms the report with a passkey.
