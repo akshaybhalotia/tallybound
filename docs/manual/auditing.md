@@ -132,17 +132,17 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 7. Compare `client_sha256` and `sw_sha256` with the entry, and with `/api/v1/status` of a server that runs the release.
 8. Calculate the hash of the service worker that a server sends: `curl -fsS https://<server>/sw.js | sha256sum`.
 
-The image also has the user guide in `/docs-site/dist/`. The reproducible build covers it, thus step 3 also examines the guide. The hashes of step 6 do not include the guide.
+The image also has the user guide in `/docs-site/dist/`. The reproducible build covers it, thus step 3 also examines the guide. Only the data files of its search index can be different, because Pagefind names them differently on a different computer. The hashes of step 6 do not include the guide.
 
 [`server/tallybound/treehash.py`](../../server/tallybound/treehash.py) tells how the server calculates the two hashes. [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release) gives the checks of the maintainer.
 
 **Result:**
 - The attestations pass for the repository and the workflow `.github/workflows/release.yml`.
-- `bin/reproduce --compare` tells "Same image." or "Same contents.".
+- `bin/reproduce --compare` tells "Same image.", "Same contents." or "Same contents, except the search index of the user guide".
 - The hashes from the image, from the entry, from `/api/v1/status` and from `sw.js` are the same.
 
 **If it fails:**
-- **`bin/reproduce` tells "Different contents.":** the image is not the build of the tag. Keep the two `image.tar` files. `.github/scripts/compare_images.py` shows the files that are different.
+- **`bin/reproduce` tells "Different contents.":** the image is not the build of the tag. Keep the two `image.tar` files. The script shows the files that are different, other than the files of the search index.
 - **The hash of `sw.js` is not the hash of the release:** the server sends a changed app (protocol.md, T3). See [Leaks, vulnerabilities and attacks, "An attacked server"](security-response.md#an-attacked-server).
 
 ## The dependencies

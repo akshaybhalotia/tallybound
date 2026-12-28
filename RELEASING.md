@@ -120,7 +120,7 @@ gh attestation verify oci://ghcr.io/akshaybhalotia/tallybound:1.3.0 --repo aksha
 docker buildx imagetools inspect ghcr.io/akshaybhalotia/tallybound:1.3.0   # the two platforms
 curl -fsS https://akshaybhalotia.github.io/tallybound/releases.json        # the new entry
 curl -fsS https://akshaybhalotia.github.io/tallybound/versions.json        # the new version, as "latest"
-git checkout v1.3.0 && bin/reproduce --compare                          # the same digests from the source
+git checkout v1.3.0 && bin/reproduce --compare                          # the same contents (not the search index)
 ```
 
 Then start the new image on a test machine. Do the checks of

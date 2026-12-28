@@ -1,5 +1,7 @@
 - Unreleased
 
+  - **`bin/reproduce --compare` can check a release that a different computer built:** Pagefind names the files of the guide's search index differently on each computer. The script now compares all the other files, and tells "Same contents, except the search index of the user guide".
+
 - 0.1.0 (2026-12-28)
 
   - **The What-if page and the Log use the same budget model as the Budget** when a month starts before its usual day.
