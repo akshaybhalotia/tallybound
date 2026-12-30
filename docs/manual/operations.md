@@ -131,7 +131,7 @@ The backup is a continuous copy of the database, which Litestream makes ([README
 
 **Goal:** keep a copy of the keys of the server, apart from the backup.
 
-**Before you start:** the server started one time, thus it made the keys. You have a safe location for the copy, for example an encrypted disk that is not on the server.
+**Before you start:** the server made the keys. It makes each key when it is necessary for the first time: `django_secret_key` at the first start, `vapid_private.pem` when a person turns on notifications, and `salt_key` when a sign-in starts for a username that has no account. Thus, make the copy after you turn on notifications, and make it again if a file was added. You have a safe location for the copy, for example an encrypted disk that is not on the server.
 
 The `secrets` folder holds these files ([`server/tallybound/instance_secrets.py`](../../server/tallybound/instance_secrets.py) and [`server/push/vapid.py`](../../server/push/vapid.py)):
 - `django_secret_key`: it signs the sessions. If `DJANGO_SECRET_KEY` is set, the server uses that value, and it does not make this file.
