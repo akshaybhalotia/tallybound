@@ -2754,3 +2754,11 @@ On 2026-12-26, the owner asked for a loader with the ledger and the seal. The ow
   - The stamp plays only on the lock screen. Other ends of actions do not stamp at this time.
 - **Tests:** a unit test for the classes and the steps of the fill (`client/test/loader.test.ts`). A browser test that the logo moves in each state in the gallery, and that it stays still with less motion.
 
+
+## The official Valkey image (as built)
+
+- **Why:** `dhi.io/valkey` stops at start on hosts with 16 KB memory pages, for example a Raspberry Pi 5 with its default kernel: `<jemalloc>: Unsupported system page size`, exit code 139. Without Valkey, sign-up fails with a 500 error. The upstream report is docker-hardened-images/catalog#835. Issue #128 tracks the change back to the hardened image.
+- **Change:** `compose.yaml` uses `valkey/valkey:9-alpine`, at a digest. This image builds jemalloc with `--with-lg-page=16` on arm64, thus it runs on hosts with 4 KB, 16 KB and 64 KB pages.
+- **Security settings in `compose.yaml`:** the user `valkey` of the image (`999:1000`), a read-only file system with a small `tmpfs` on `/data`, no capabilities and `no-new-privileges`. Valkey keeps no data on disk.
+- **Not changed:** the image of the app stays on the hardened images of Docker. `bin/test` reads the new line.
+- **Temporary:** when upstream corrects its image, go back to `dhi.io/valkey` (issue #128).

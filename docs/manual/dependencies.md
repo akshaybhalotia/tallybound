@@ -198,7 +198,7 @@ Each `FROM` line of `Dockerfile` names its image with a tag and a digest (`<imag
 3. Find each line that names the image ([Where each version is written](#where-each-version-is-written)).
 4. In each line, change the tag and the digest together.
 5. If the image is `dhi.io/python:3.15-dev`, change its two lines in `Dockerfile` to the same digest.
-6. If the image is Valkey, keep the form of the line: `bin/test` reads it with a regular expression (`image: dhi.io/valkey...`).
+6. If the image is Valkey, keep the form of the line: `bin/test` reads it with a regular expression (`image: valkey/valkey...`).
 7. Run `bin/test`, `bin/lint` and `bin/npm test`.
 8. If the image is in the runtime image (Python, Litestream), start the stack: `docker compose up -d --build`. Open `http://localhost:3000/api/v1/health`.
 9. If users or server owners can see the change, add a line to `CHANGELOG.md`.
@@ -208,7 +208,7 @@ Each `FROM` line of `Dockerfile` names its image with a tag and a digest (`<imag
 **If it fails:**
 - **`imagetools inspect` gives `unauthorized`:** sign in to `dhi.io` again.
 - **The build cannot find the digest:** you copied the digest of one platform, or a digest of a different tag. Do step 1 again.
-- **`bin/test` stops with "compose.yaml does not have a dhi.io/valkey image":** the Valkey line does not have the form that `bin/test` reads. Write it as `image: dhi.io/valkey:<tag>@sha256:<digest>`.
+- **`bin/test` stops with "compose.yaml does not have a valkey/valkey image":** the Valkey line does not have the form that `bin/test` reads. Write it as `image: valkey/valkey:<tag>@sha256:<digest>`.
 - **The `boot` job fails after a Litestream change:** read the log of the job. The job looks for the text `"replicating to"` in the log of the web container. Read the release notes of Litestream for a change to its config or its log.
 
 ### A new major version of Python or Node
@@ -366,7 +366,7 @@ Some images and versions are in more than one file. When you change one, change 
 | `dhi.io/node:26-dev` | `Dockerfile` (stages `client` and `docs`, with a digest), `bin/npm`, `bin/e2e`, `bin/device` (with no digest) | Dependabot changes only `Dockerfile`. The two lines in `Dockerfile` must have the same digest |
 | `astro`, `@astrojs/starlight` | `docs-site/package.json` and `docs-site/package-lock.json` | [The packages of the user guide](#the-packages-of-the-user-guide) |
 | `litestream/litestream` | `Dockerfile` (stage `litestream`) | Server owners see the change: write it in `CHANGELOG.md` |
-| `dhi.io/valkey` | `compose.yaml` | `bin/test` reads this line to start Valkey for the tests |
+| `valkey/valkey` | `compose.yaml` | `bin/test` reads this line to start Valkey for the tests. It is the official image, not the `dhi.io` image, until issue #128 is closed |
 | `mcr.microsoft.com/playwright` | `bin/e2e`, `bin/device` | The tag comes from `@playwright/test` in `client/package.json` |
 | `ghcr.io/gitleaks/gitleaks` | `.github/workflows/ci.yml`, `.github/workflows/security.yml` | Dependabot does not change it |
 | The Python version | `Dockerfile`, `requires-python` and `target-version` in `server/pyproject.toml` | [A new major version of Python or Node](#a-new-major-version-of-python-or-node) |

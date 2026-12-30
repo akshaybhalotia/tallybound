@@ -4,8 +4,8 @@
 # The Valkey image is the image in compose.yaml. The script removes Valkey and its network at the end.
 set -eu
 cd "$(dirname "$0")/.."
-valkey=$(sed -n 's/^ *image: \(dhi\.io\/valkey[^ ]*\)$/\1/p' compose.yaml)
-[ -n "$valkey" ] || { echo "bin/test: compose.yaml does not have a dhi.io/valkey image" >&2; exit 1; }
+valkey=$(sed -n 's/^ *image: \(valkey\/valkey[^ ]*\)$/\1/p' compose.yaml)
+[ -n "$valkey" ] || { echo "bin/test: compose.yaml does not have a valkey/valkey image" >&2; exit 1; }
 net="tallybound-test-$$"
 docker network create "$net" >/dev/null
 trap 'docker rm -f "$net-valkey" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true' EXIT

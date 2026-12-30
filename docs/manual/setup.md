@@ -66,7 +66,7 @@ This page tells how to prepare a computer for work on Tallybound. It also tells 
 | `tallybound-dev` | `TARGET=dev bin/run`, `bin/lint` | The stage `dev`: the stage `build` and the tools of the checks |
 | `ghcr.io/akshaybhalotia/tallybound:latest`, built on this computer | `docker compose up -d --build` | The stage `runtime`: the image of a release |
 | `dhi.io/node:26-dev` | `bin/npm`, and the scripts that use it | A pull from `dhi.io` |
-| `dhi.io/valkey` | `bin/test`, and the stack of `compose.yaml` | A pull from `dhi.io`, at the digest in `compose.yaml` |
+| `valkey/valkey` | `bin/test`, and the stack of `compose.yaml` | A pull from Docker Hub, at the digest in `compose.yaml` |
 | `mcr.microsoft.com/playwright:v<version>-noble` | `bin/e2e`, `bin/device browser` | A pull from the registry of Microsoft. The version is the version of `@playwright/test` in `client/package.json` |
 
 - **`bin/run` builds its image each time that it starts.** Docker uses its cache. Thus, after a small change, the build is fast.
