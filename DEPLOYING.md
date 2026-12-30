@@ -74,9 +74,18 @@ docker compose up -d
 
 - If you want `compose.yaml` to agree with your release, download it from the tag of that release, not from `main`.
   For example, replace `main` with `v1.2.0` in the address.
-- At the first start, the server makes its keys (for sessions and for push). It keeps them in the `secrets` folder of
-  the data. The backup does not include the keys. Thus, keep one copy of that folder in a safe place. If you lose the
-  keys, all persons must sign in again and start notifications again. But they keep all their data.
+- The server makes three keys, each when it is necessary for the first time. It keeps them in the `secrets` folder of
+  the data:
+  - `django_secret_key` signs the sessions. The server makes it at the first start.
+  - `vapid_private.pem` is the key for push notifications. The server makes it when a person turns on notifications for
+    the first time.
+  - `salt_key` makes the false salts for usernames that are not on the server. Thus, the sign-in does not show which
+    usernames have an account. The server makes it when a sign-in starts for a username that has no account.
+
+  The backup does not include the keys. Thus, after you turn on notifications, keep one copy of that folder in a safe
+  place, for example: `sudo tar czf tallybound-secrets.tgz -C /srv/tallybound/data secrets`. If you lose the keys, all
+  persons must sign in again and start notifications again. But they keep all their data. The
+  [developer manual](./docs/manual/operations.md#a-lost-secrets-folder) tells what each lost key changes.
 - The first person who opens the app makes the first account. Open the app yourself immediately after it starts. After
   that, `TALLYBOUND_ALLOW_SIGNUPS` controls who can sign up.
 

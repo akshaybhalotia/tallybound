@@ -1,5 +1,7 @@
 - Unreleased
 
+  - **DEPLOYING.md names the three keys of the server** and when the server makes each one. Copy the `secrets` folder after you turn on notifications.
+
 - 0.1.1 (2026-12-30)
 
   - **Tallybound runs on a Raspberry Pi 5:** `compose.yaml` uses the official Valkey image. The hardened image of Docker stopped on hosts with 16 KB memory pages, and sign-up gave an error. Valkey continues to run as a user that is not root, with no write access and no more permissions than necessary. Download `compose.yaml` again from the tag of this release. `docker login dhi.io` is no longer necessary on the server.
