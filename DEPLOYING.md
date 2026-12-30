@@ -19,7 +19,8 @@ they make a release.
 ## What you need
 
 - A Linux machine (amd64 or arm64) that has Docker and Compose v2. No other software is installed on the host.
-- A name for the server, for example `tallybound.example.com`, and HTTPS for that name. HTTPS is necessary for passkeys,
+- A name for the server, for example `tallybound.example.com`, and HTTPS for that name. A DNS record must send that name
+  to the reverse proxy before the proxy can get a certificate. HTTPS is necessary for passkeys,
   the offline app, push notifications and the storage of the app on each device. HTTP (not HTTPS) operates only on
   `localhost`.
 - For backups: a second disk, or an S3-compatible bucket.
@@ -80,6 +81,10 @@ docker compose up -d
   that, `TALLYBOUND_ALLOW_SIGNUPS` controls who can sign up.
 
 ## Put HTTPS in front
+
+First, add a DNS record (A or AAAA) for the name, to the address of the reverse proxy. Make sure that the name gives that
+address: `dig +short tallybound.example.com`. If the proxy starts before the record is available, it cannot get a
+certificate, and HTTPS fails until it tries again.
 
 Put a reverse proxy in front of the app. Point the proxy at `127.0.0.1:3000` (or at the port that you set). The
 [README](./README.md#serving-over-https) gives an example for Caddy and for Tailscale. In the proxy, set the maximum

@@ -97,7 +97,7 @@ The test helpers must have doc comments, as other functions do. The test cases d
 **If it fails:**
 - **Lines such as `Unauthorized: /api/v1/status` show between the dots:** this is not a failure. Django writes a log line for each 4xx response, and many tests expect a refusal.
 - **The line about Litestream and the backup shows:** this is not a failure. The test of `tallybound/serve.py` writes it.
-- **`bin/test` stops before the tests with `compose.yaml does not have a dhi.io/valkey image`:** the line `image: dhi.io/valkey…` in `compose.yaml` changed its form. `bin/test` reads that line with `sed`.
+- **`bin/test` stops before the tests with `compose.yaml does not have a valkey/valkey image`:** the line `image: valkey/valkey…` in `compose.yaml` changed its form. `bin/test` reads that line with `sed`.
 - **The test of the live stream with Valkey skips:** you used `manage.py test` without `bin/test`. Only `bin/test` sets `TALLYBOUND_TEST_REDIS_URL`.
 
 The test database is a file in `/tmp/data` in the container. The container removes it when the run stops.
