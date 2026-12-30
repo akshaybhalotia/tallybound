@@ -1,5 +1,7 @@
 - Unreleased
 
+- 0.1.1 (2026-12-30)
+
   - **Tallybound runs on a Raspberry Pi 5:** `compose.yaml` uses the official Valkey image. The hardened image of Docker stopped on hosts with 16 KB memory pages, and sign-up gave an error. Valkey continues to run as a user that is not root, with no write access and no more permissions than necessary. Download `compose.yaml` again from the tag of this release. `docker login dhi.io` is no longer necessary on the server.
   - **`bin/reproduce --compare` can check a release that a different computer built:** Pagefind names the files of the guide's search index differently on each computer. The script now compares all the other files, and tells "Same contents, except the search index of the user guide".
 
